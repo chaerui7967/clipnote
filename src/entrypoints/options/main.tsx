@@ -38,26 +38,23 @@ const STT_CARDS: EngineCard<Settings['stt']['engine']>[] = [
   { id: 'host', name: '로컬 Host Whisper', where: '내 PC · 크롬 밖', desc: '같은 Whisper를 Clipnote Host가 그래픽카드로 돌립니다. 가장 빠르고 정확합니다.', tags: [['무료', 'good'], ['가장 빠름', 'good'], ['Host 설치 필요']], ready: false },
 ];
 
-type SumId = 'cloud' | 'claude' | 'agy' | 'gemini' | 'codex';
-const CLI_COMPANY = { claude: 'Anthropic', agy: 'Google', gemini: 'Google', codex: 'OpenAI' } as const;
+type SumId = 'cloud' | 'claude' | 'agy' | 'codex';
+const CLI_COMPANY = { claude: 'Anthropic', agy: 'Google', codex: 'OpenAI' } as const;
 /** 입력칸 제안 목록 (예시). Claude Code는 opus/sonnet/haiku 같은 별칭도 받는다 */
 const CLI_MODEL_SUGGEST = {
   claude: ['opus', 'sonnet', 'haiku', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
   agy: ['gemini-3.8-flash-medium', 'gemini-4-neon-medium', 'gemini-4-carbon-medium', 'gemini-4-argon-medium'],
-  gemini: ['gemini-2.5-pro', 'gemini-2.5-flash'],
   codex: [] as string[],
 } as const;
 const CLI_MODEL_HINT = {
   claude: '예: sonnet (빠름), opus (꼼꼼함)',
   agy: '예: gemini-3.8-flash-medium (빠름) · 목록: 터미널에서 agy models',
-  gemini: '예: gemini-2.5-flash',
   codex: '터미널에서 codex 실행 후 /model 로 이름 확인',
 } as const;
 const SUM_CARDS: EngineCard<SumId>[] = [
   { id: 'cloud', name: '클라우드 API (Claude)', where: '회사 서버', desc: 'Claude API를 내 API 키로 직접 호출합니다.', tags: [['API 키 필요'], ['쓴 만큼 과금']], ready: true },
   { id: 'claude', name: 'Claude Code CLI', where: '내 PC에서 실행 → Anthropic', desc: '설치된 claude 명령으로 요약합니다. 내 구독을 씁니다.', tags: [['API 키 불필요', 'good'], ['Host 필요']], ready: false },
   { id: 'agy', name: 'Antigravity CLI (agy)', where: '내 PC에서 실행 → Google', desc: '설치된 agy 명령으로 요약합니다. 구글 계정·AI 구독을 씁니다.', tags: [['API 키 불필요', 'good'], ['Host 필요']], ready: false },
-  { id: 'gemini', name: 'Gemini CLI', where: '내 PC에서 실행 → Google', desc: '설치된 gemini 명령으로 요약합니다.', tags: [['API 키 불필요', 'good'], ['Host 필요']], ready: false },
   { id: 'codex', name: 'Codex CLI', where: '내 PC에서 실행 → OpenAI', desc: '설치된 codex 명령으로 요약합니다.', tags: [['API 키 불필요', 'good'], ['Host 필요']], ready: false },
 ];
 
@@ -122,7 +119,7 @@ function HostCard({ host, onRecheck }: { host: HostState; onRecheck: (reconnect:
           <div className="muted">{host.error}</div>
           <div>
             Host는 <b>선택 사항</b>입니다. 없어도 녹화와 브라우저 받아쓰기는 됩니다. 설치하면 그래픽카드로 더 빠른 받아쓰기와
-            Claude Code·Gemini·Codex CLI 요약(API 키 없이)을 쓸 수 있습니다. (Windows 전용)
+            Claude Code·Antigravity·Codex CLI 요약(API 키 없이)을 쓸 수 있습니다. (Windows 전용)
           </div>
           <ol className="steps-guide">
             <li>

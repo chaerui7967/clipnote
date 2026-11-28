@@ -4,7 +4,7 @@ export const HOST_NAME = 'com.clipnote.host';
 export const HOST_PROTOCOL = 1;
 
 export interface HostCli {
-  id: 'claude' | 'agy' | 'gemini' | 'codex';
+  id: 'claude' | 'agy' | 'codex';
   path: string;
   version: string;
 }

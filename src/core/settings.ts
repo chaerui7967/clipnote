@@ -35,9 +35,9 @@ export interface Settings {
     effort: Effort;
     template: SummaryTemplate;
     customPrompt: string;
-    cli: 'claude' | 'agy' | 'gemini' | 'codex';
+    cli: 'claude' | 'agy' | 'codex';
     /** CLI별 모델. 빈 문자열이면 CLI 기본값 */
-    cliModels: Record<'claude' | 'agy' | 'gemini' | 'codex', string>;
+    cliModels: Record<'claude' | 'agy' | 'codex', string>;
     cliTimeoutSec: number;
   };
   video: {
@@ -66,7 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
     template: 'lecture',
     customPrompt: '',
     cli: 'claude',
-    cliModels: { claude: '', agy: '', gemini: '', codex: '' },
+    cliModels: { claude: '', agy: '', codex: '' },
     cliTimeoutSec: 300,
   },
   video: { maxHeight: 0, bitsPerSecond: 6_000_000 },
@@ -78,11 +78,14 @@ const KEYS_KEY = 'apiKeys';
 
 export async function loadSettings(): Promise<Settings> {
   const raw = (await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY] as Partial<Settings> | undefined;
+  const rawCli = raw?.summary?.cli;
+  const cli = rawCli === 'claude' || rawCli === 'agy' || rawCli === 'codex' ? rawCli : DEFAULT_SETTINGS.summary.cli;
   return {
     stt: { ...DEFAULT_SETTINGS.stt, ...raw?.stt },
     summary: {
       ...DEFAULT_SETTINGS.summary,
       ...raw?.summary,
+      cli,
       cliModels: { ...DEFAULT_SETTINGS.summary.cliModels, ...raw?.summary?.cliModels },
     },
     video: { ...DEFAULT_SETTINGS.video, ...raw?.video },

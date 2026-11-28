@@ -35,7 +35,7 @@ Clipnote는 웹페이지 속 영상에서 필요한 부분만 골라 녹화하�
 
 ■ 고급 (선택)
 • 클라우드 받아쓰기·요약: 본인의 OpenAI / Anthropic API 키로 사용
-• Clipnote Host (Windows, 별도 설치): 그래픽카드로 더 빠른 받아쓰기, Claude Code·Antigravity·Gemini·Codex CLI로 API 키 없이 요약
+• Clipnote Host (Windows, 별도 설치): 그래픽카드로 더 빠른 받아쓰기, Claude Code·Antigravity·Codex CLI로 API 키 없이 요약
 
 ■ 개인정보
 • 녹화, 받아쓰기, 노트는 모두 내 PC의 브라우저 저장소에만 저장됩니다.

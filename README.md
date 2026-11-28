@@ -43,7 +43,7 @@ npm test          # 단위 테스트
 | 받아쓰기: 브라우저 로컬 Whisper (무료, 기본값) | 완료 |
 | 받아쓰기: 로컬 Host Whisper (무료, 그래픽카드) | 완료 |
 | 받아쓰기: 클라우드 STT (OpenAI, 유료) | 완료 |
-| 요약: Claude Code / Antigravity(agy) / Gemini / Codex CLI (Host, API 키 불필요) | 완료 (Claude Code·agy 확인, Gemini·Codex는 로그인 전이라 미확인) |
+| 요약: Claude Code / Antigravity(agy) / Codex CLI (Host, API 키 불필요) | 완료 (Claude Code·agy 확인, Codex는 로그인 전이라 미확인) |
 | 요약: Claude API (유료) | 완료 |
 | 라이브러리 · 검색 · 내보내기 · 요약 다시 만들기 | 완료 |
 | MP4 내보내기 | 준비 중 (P2) |

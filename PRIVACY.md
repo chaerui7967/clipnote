@@ -22,7 +22,7 @@ Clipnote(이하 "확장")는 사용자가 고른 웹페이지 영상 영역을 �
 |---|---|---|
 | 받아쓰기: 클라우드 API | 녹화한 오디오 | OpenAI (사용자의 API 키로) |
 | 요약: 클라우드 API | 받아쓰기 텍스트, 페이지 제목·주소 | Anthropic (사용자의 API 키로) |
-| 요약: Claude Code / Antigravity / Gemini / Codex CLI | 받아쓰기 텍스트, 페이지 제목·주소 | 사용자 PC에 설치된 해당 CLI를 거쳐 Anthropic / Google / OpenAI |
+| 요약: Claude Code / Antigravity / Codex CLI | 받아쓰기 텍스트, 페이지 제목·주소 | 사용자 PC에 설치된 해당 CLI를 거쳐 Anthropic / Google / OpenAI |
 
 이 경우 데이터는 각 회사의 개인정보처리방침에 따라 처리됩니다. 확장 개발자는 이 데이터에 접근할 수 없습니다.
 
@@ -45,7 +45,7 @@ https://github.com/chaerui7967/clipnote/issues
 Clipnote is a Chrome extension that records a user-selected video area of a web page, transcribes its audio, and creates summary notes. **The developer collects no data and operates no server.**
 
 1. **Data handled locally**: recordings and tab audio (only when the user starts a recording), transcripts, notes, page title/URL, settings and user-provided API keys. Stored only in the user's browser storage (OPFS, IndexedDB, `chrome.storage.local`). Users can delete any item or everything from the library; uninstalling removes it.
-2. **Data sent off-device only when the user chooses it**: with the default (in-browser transcription) nothing leaves the device. If the user selects a cloud engine, audio is sent to OpenAI and/or the transcript to Anthropic using the user's own API key; if the user selects a CLI summary engine, the transcript is passed to the locally installed Claude Code / Antigravity / Gemini / Codex CLI, which sends it to Anthropic / Google / OpenAI. These providers' privacy policies apply.
+2. **Data sent off-device only when the user chooses it**: with the default (in-browser transcription) nothing leaves the device. If the user selects a cloud engine, audio is sent to OpenAI and/or the transcript to Anthropic using the user's own API key; if the user selects a CLI summary engine, the transcript is passed to the locally installed Claude Code / Antigravity / Codex CLI, which sends it to Anthropic / Google / OpenAI. These providers' privacy policies apply.
 3. **Other network use**: public speech-recognition model files are downloaded from Hugging Face on first use (no user data is sent). The optional "Clipnote Host" installer downloads its install script from this GitHub repository.
 4. No analytics, ads, tracking, or sale/sharing of data.
 5. Contact: https://github.com/chaerui7967/clipnote/issues

@@ -1,4 +1,4 @@
-"""설치된 claude / gemini / codex CLI 를 찾아 요약을 맡긴다.
+"""설치된 claude / agy / codex CLI 를 찾아 요약을 맡긴다.
 
 안전 규칙
 - 받아쓰기 텍스트(프롬프트)는 명령 인자가 아니라 stdin 으로만 넣는다. 인자에는 이 파일에 고정된 값만 들어간다.
@@ -20,7 +20,6 @@ import time
 from typing import Callable
 
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
-GEMINI_INSTRUCTION = "Follow the instructions in the input exactly. Reply with a single JSON object only."
 # agy(Antigravity CLI)는 stdin을 읽지 않는다. 짧으면 프롬프트를 인자로, 길면(명령 길이 제한) 작업 폴더의 파일로 넘긴다.
 AGY_FILE_INSTRUCTION = "Read input.md in the current directory and do exactly what it says. Reply with only the JSON object it asks for. Do not create or edit files."
 AGY_DIRECT_MAX = 20000
@@ -134,7 +133,7 @@ class CliRunner:
             return self._cache
         found = []
         self._env = fresh_env()
-        for name in ("claude", "agy", "gemini", "codex"):
+        for name in ("claude", "agy", "codex"):
             path = shutil.which(name, path=self._env["PATH"])
             if not path:
                 continue
@@ -165,8 +164,6 @@ class CliRunner:
             if schema:
                 args += ["--json-schema", json.dumps(schema, ensure_ascii=False)]
             return _wrap(path, args)
-        if name == "gemini":
-            return _wrap(path, [*m, "-p", GEMINI_INSTRUCTION])
         if name == "codex":
             return _wrap(path, ["exec", "--skip-git-repo-check", "--sandbox", "read-only", *m, "--output-last-message", out_file, "-"])
         raise ValueError(f"지원하지 않는 CLI: {name}")
