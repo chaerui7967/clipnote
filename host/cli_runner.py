@@ -22,6 +22,43 @@ NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 GEMINI_INSTRUCTION = "Follow the instructions in the input exactly. Reply with a single JSON object only."
 
 
+def fresh_env() -> dict:
+    """크롬이 켜질 때의 PATH 대신, Windows에 저장된 최신 PATH와 흔한 CLI 설치 폴더를 합친 환경을 만든다.
+    (크롬을 켠 뒤 npm 등으로 CLI를 설치하면 Host의 PATH에는 없기 때문)"""
+    env = dict(os.environ)
+    parts: list[str] = []
+    if sys.platform == "win32":
+        import winreg
+
+        for root, sub in (
+            (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+            (winreg.HKEY_CURRENT_USER, "Environment"),
+        ):
+            try:
+                with winreg.OpenKey(root, sub) as k:
+                    val, _ = winreg.QueryValueEx(k, "Path")
+                    parts += os.path.expandvars(val).split(os.pathsep)
+            except OSError:
+                pass
+        home = os.path.expanduser("~")
+        parts += [
+            os.path.join(os.environ.get("APPDATA", ""), "npm"),
+            os.path.join(home, ".local", "bin"),
+            os.path.join(os.environ.get("LOCALAPPDATA", ""), "pnpm"),
+            os.path.join(home, "scoop", "shims"),
+            os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "nodejs"),
+        ]
+    parts += env.get("PATH", "").split(os.pathsep)
+    seen, merged = set(), []
+    for d in parts:
+        d = d.strip()
+        if d and d.lower() not in seen:
+            seen.add(d.lower())
+            merged.append(d)
+    env["PATH"] = os.pathsep.join(merged)
+    return env
+
+
 def _wrap(path: str, args: list[str]) -> list[str] | str:
     """Windows의 npm 설치 CLI는 .cmd 파일이라 cmd.exe로 실행해야 한다. 인자는 모두 고정값이다."""
     if sys.platform == "win32" and path.lower().endswith((".cmd", ".bat")):
@@ -70,6 +107,7 @@ def _kill_tree(p: subprocess.Popen) -> None:
 class CliRunner:
     def __init__(self) -> None:
         self._cache: list[dict] | None = None
+        self._env: dict = dict(os.environ)
         self._procs: dict[str, subprocess.Popen] = {}
         self._lock = threading.Lock()
 
@@ -77,13 +115,14 @@ class CliRunner:
         if self._cache is not None and not refresh:
             return self._cache
         found = []
+        self._env = fresh_env()
         for name in ("claude", "gemini", "codex"):
-            path = shutil.which(name)
+            path = shutil.which(name, path=self._env["PATH"])
             if not path:
                 continue
             version = ""
             try:
-                r = subprocess.run(_wrap(path, ["--version"]), capture_output=True, timeout=15, creationflags=NO_WINDOW)
+                r = subprocess.run(_wrap(path, ["--version"]), capture_output=True, timeout=60, env=self._env, creationflags=NO_WINDOW)
                 version = (r.stdout or r.stderr).decode("utf-8", "replace").strip().splitlines()[0][:80] if (r.stdout or r.stderr) else ""
                 if r.returncode != 0:
                     continue
@@ -117,6 +156,7 @@ class CliRunner:
             p = subprocess.Popen(
                 self._command(name, cli["path"], schema, out_file),
                 cwd=work,
+                env=self._env,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
