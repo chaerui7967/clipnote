@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { hostCall, type HostHello, type HostModelsInfo } from '@/core/host';
 import { WhisperClient } from '@/core/stt/browser-whisper';
 import {
   type ApiKeys,
   BROWSER_MODELS,
   type BrowserWhisperModel,
   DEFAULT_SETTINGS,
+  HOST_MODELS,
+  type HostWhisperModel,
   loadKeys,
   loadSettings,
   ORIGINS,
@@ -14,6 +17,7 @@ import {
   type Settings,
 } from '@/core/settings';
 import '@/ui/base.css';
+import { useBroadcast } from '@/ui/hooks';
 import { Logo } from '@/ui/Logo';
 import './options.css';
 
@@ -29,15 +33,16 @@ interface EngineCard<T extends string> {
 const STT_CARDS: EngineCard<Settings['stt']['engine']>[] = [
   { id: 'cloud', name: '클라우드 API', where: '회사 서버에서 처리', desc: '소리를 OpenAI 서버로 보내고 받아 적은 결과를 돌려받습니다.', tags: [['API 키 필요'], ['쓴 만큼 과금'], ['빠르고 정확', 'good'], ['소리가 외부로 나감', 'warn']], ready: true },
   { id: 'browser', name: '브라우저 로컬 Whisper', where: '내 PC · 크롬 안', desc: '무료 음성 인식 모델 Whisper를 확장 안에서 직접 돌립니다.', tags: [['무료', 'good'], ['설치 없음', 'good'], ['소리가 밖으로 안 나감', 'good'], ['처음에 모델 다운로드']], ready: true },
-  { id: 'host', name: '로컬 Host Whisper', where: '내 PC · 크롬 밖', desc: '같은 Whisper를 Clipnote Host가 그래픽카드로 돌립니다.', tags: [['무료', 'good'], ['Host 설치 필요'], ['준비 중']], ready: false },
+  { id: 'host', name: '로컬 Host Whisper', where: '내 PC · 크롬 밖', desc: '같은 Whisper를 Clipnote Host가 그래픽카드로 돌립니다. 가장 빠르고 정확합니다.', tags: [['무료', 'good'], ['가장 빠름', 'good'], ['Host 설치 필요']], ready: false },
 ];
 
 type SumId = 'cloud' | 'claude' | 'gemini' | 'codex';
+const CLI_COMPANY = { claude: 'Anthropic', gemini: 'Google', codex: 'OpenAI' } as const;
 const SUM_CARDS: EngineCard<SumId>[] = [
   { id: 'cloud', name: '클라우드 API (Claude)', where: '회사 서버', desc: 'Claude API를 내 API 키로 직접 호출합니다.', tags: [['API 키 필요'], ['쓴 만큼 과금']], ready: true },
-  { id: 'claude', name: 'Claude Code CLI', where: '내 PC에서 실행 → Anthropic', desc: '설치된 claude 명령으로 요약합니다.', tags: [['API 키 불필요', 'good'], ['Host 필요'], ['준비 중']], ready: false },
-  { id: 'gemini', name: 'Gemini CLI', where: '내 PC에서 실행 → Google', desc: '설치된 gemini 명령으로 요약합니다.', tags: [['API 키 불필요', 'good'], ['Host 필요'], ['준비 중']], ready: false },
-  { id: 'codex', name: 'Codex CLI', where: '내 PC에서 실행 → OpenAI', desc: '설치된 codex 명령으로 요약합니다.', tags: [['API 키 불필요', 'good'], ['Host 필요'], ['준비 중']], ready: false },
+  { id: 'claude', name: 'Claude Code CLI', where: '내 PC에서 실행 → Anthropic', desc: '설치된 claude 명령으로 요약합니다. 내 구독을 씁니다.', tags: [['API 키 불필요', 'good'], ['Host 필요']], ready: false },
+  { id: 'gemini', name: 'Gemini CLI', where: '내 PC에서 실행 → Google', desc: '설치된 gemini 명령으로 요약합니다.', tags: [['API 키 불필요', 'good'], ['Host 필요']], ready: false },
+  { id: 'codex', name: 'Codex CLI', where: '내 PC에서 실행 → OpenAI', desc: '설치된 codex 명령으로 요약합니다.', tags: [['API 키 불필요', 'good'], ['Host 필요']], ready: false },
 ];
 
 function Cards<T extends string>({ cards, value, onPick }: { cards: EngineCard<T>[]; value: T; onPick: (id: T) => void }) {
@@ -51,6 +56,207 @@ function Cards<T extends string>({ cards, value, onPick }: { cards: EngineCard<T
           <span className="tags">{c.tags.map(([t, k]) => <span key={t} className={k ?? ''}>{t}</span>)}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+type HostState = { status: 'checking' } | { status: 'ok'; hello: HostHello } | { status: 'none'; error: string };
+
+/** Host 연결 상태와 설치 안내 */
+function HostCard({ host, onRecheck }: { host: HostState; onRecheck: (reconnect: boolean) => void }) {
+  const [detecting, setDetecting] = useState(false);
+  const cmd = `powershell -ExecutionPolicy Bypass -File host\\install.ps1 -ExtensionId ${chrome.runtime.id} -Gpu`;
+  const hello = host.status === 'ok' ? host.hello : null;
+  return (
+    <section className="hostcard">
+      <div className="hc-head">
+        <span className={`led ${hello ? 'on' : ''}`} />
+        <b>Clipnote Host</b>
+        <span className="muted small">
+          {host.status === 'checking' && '확인 중…'}
+          {hello &&
+            `연결됨 · v${hello.hostVersion} · ${hello.gpu.cuda ? '그래픽카드(CUDA) 사용 가능' : '그래픽카드 없음 (CPU)'} · ` +
+              `Whisper ${hello.whisper.available ? '설치됨' : '미설치'} · CLI: ${hello.clis.map((c) => c.id).join(', ') || '없음'}`}
+          {host.status === 'none' && '연결 안 됨'}
+        </span>
+        <span className="grow" />
+        {hello && (
+          <button
+            className="btn sm"
+            disabled={detecting}
+            onClick={async () => {
+              setDetecting(true);
+              await hostCall({ type: 'detect' }, 30_000).catch(() => {});
+              setDetecting(false);
+              onRecheck(false);
+            }}
+          >
+            {detecting ? '찾는 중…' : 'CLI 다시 찾기'}
+          </button>
+        )}
+        <button className="btn sm" onClick={() => onRecheck(true)}>다시 연결</button>
+      </div>
+      {host.status === 'none' && (
+        <div className="hc-body small">
+          <div className="muted">{host.error}</div>
+          <div>
+            Host는 크롬 밖에서 그래픽카드 받아쓰기와 CLI 요약(Claude Code 등)을 대신 실행하는 작은 프로그램입니다.
+            프로젝트 폴더에서 아래 명령을 실행하면 설치됩니다 (Python 3.10 이상 필요).
+          </div>
+          <pre className="mono">{cmd}</pre>
+          <div>
+            <button className="btn sm" onClick={() => navigator.clipboard.writeText(cmd)}>명령 복사</button>
+            <span className="muted"> 그래픽카드가 없으면 끝의 -Gpu 를 빼세요. 설치 후 '다시 연결'을 누르세요.</span>
+          </div>
+        </div>
+      )}
+      {hello && !hello.whisper.available && <div className="hc-body small warn">{hello.whisper.error}</div>}
+    </section>
+  );
+}
+
+/** Host Whisper 모델 고르기 + 미리 받기 */
+function HostWhisperDetail({ model, onModel, language, onLanguage, gpu }: {
+  model: HostWhisperModel;
+  onModel: (m: HostWhisperModel) => void;
+  language: Settings['stt']['language'];
+  onLanguage: (l: Settings['stt']['language']) => void;
+  gpu: boolean;
+}) {
+  const [state, setState] = useState<{ busy: boolean; text?: string; error?: string }>({ busy: false });
+  useBroadcast((m) => {
+    if (m.type === 'HOST_EVENT') setState((s) => (s.busy ? { ...s, text: m.message } : s));
+  });
+  const load = async () => {
+    setState({ busy: true, text: '시작…' });
+    try {
+      const r = await hostCall<{ device: string; seconds: number }>({ type: 'stt.load', model }, 30 * 60_000);
+      setState({ busy: false, text: `준비 완료 · ${r.device === 'cuda' ? '그래픽카드' : 'CPU'} · ${r.seconds}초` });
+    } catch (e) {
+      setState({ busy: false, error: (e as Error).message });
+    }
+  };
+  return (
+    <div className="detail">
+      <label className="field">
+        <span>모델</span>
+        <select value={model} onChange={(e) => onModel(e.target.value as HostWhisperModel)}>
+          {(Object.keys(HOST_MODELS) as HostWhisperModel[]).map((k) => (
+            <option key={k} value={k}>{HOST_MODELS[k]}</option>
+          ))}
+        </select>
+      </label>
+      <LanguageSelect value={language} onChange={onLanguage} />
+      <div className="field wide">
+        <span>모델 미리 받기 (처음 한 번)</span>
+        <div className="row-inline">
+          <button className="btn" disabled={state.busy} onClick={load}>{state.busy ? '받는 중… (몇 분 걸릴 수 있음)' : '⬇ 지금 받기'}</button>
+        </div>
+        {state.text && <span>{state.text}</span>}
+        {state.error && <div className="error">{state.error}</div>}
+        <span>{gpu ? '그래픽카드(CUDA)로 실행합니다.' : '그래픽카드를 못 찾아 CPU로 실행합니다. small 모델을 추천합니다.'}</span>
+      </div>
+      <HostModelsFolder />
+    </div>
+  );
+}
+
+
+const mbText = (n: number) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)}GB` : `${Math.round(n / 1048576)}MB`);
+
+/** Host 모델 폴더: 위치 바꾸기, 받은 모델 보기·지우기 */
+function HostModelsFolder() {
+  const [info, setInfo] = useState<HostModelsInfo>();
+  const [dir, setDir] = useState('');
+  const [msg, setMsg] = useState<{ text: string; error?: boolean }>();
+  const [busy, setBusy] = useState(false);
+
+  const refresh = async () => {
+    try {
+      const r = await hostCall<HostModelsInfo>({ type: 'models.info' }, 30_000);
+      setInfo(r);
+      setDir(r.dir);
+    } catch (e) {
+      setMsg({ text: (e as Error).message, error: true });
+    }
+  };
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  const run = async (fn: () => Promise<HostModelsInfo>, ok: string) => {
+    setBusy(true);
+    try {
+      const r = await fn();
+      setInfo(r);
+      setDir(r.dir);
+      setMsg({ text: ok });
+    } catch (e) {
+      setMsg({ text: (e as Error).message, error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changeDir = (target: string) =>
+    run(() => hostCall<HostModelsInfo>({ type: 'models.setDir', dir: target }, 30_000), '모델 폴더를 바꿨습니다. 기존 폴더의 모델은 옮기지 않으니 필요 없으면 지우세요.');
+
+  const remove = (folder?: string) => {
+    const what = folder ? `${folder.split('--').pop()} 모델을` : '이 폴더의 모델을 모두';
+    if (!confirm(`${what} 지울까요? 다음에 쓸 때 다시 내려받습니다.`)) return;
+    void run(() => hostCall<HostModelsInfo>({ type: 'models.delete', folder }, 60_000), '지웠습니다.');
+  };
+
+  return (
+    <div className="field wide">
+      <span>모델 저장 폴더</span>
+      <div className="row-inline">
+        <input type="text" value={dir} placeholder="예: D:\AI\clipnote-models" onChange={(e) => setDir(e.target.value)} />
+        <button className="btn sm" disabled={busy || !dir.trim() || dir === info?.dir} onClick={() => changeDir(dir)}>변경</button>
+        <button className="btn sm" disabled={busy} onClick={() => changeDir('')} title="%LOCALAPPDATA%\Clipnote\host\models">기본값</button>
+      </div>
+      {info && (
+        <div className="models">
+          {info.models.length === 0 && <span>받은 모델이 없습니다.</span>}
+          {info.models.map((m) => (
+            <div key={m.folder} className="model-row">
+              <span>{m.name}{info.loaded && m.folder.endsWith(info.loaded) ? ' (사용 중)' : ''}</span>
+              <span className="muted">{mbText(m.sizeBytes)}</span>
+              <button className="btn sm" disabled={busy} onClick={() => remove(m.folder)}>삭제</button>
+            </div>
+          ))}
+          {info.models.length > 1 && (
+            <div className="model-row">
+              <b>합계 {mbText(info.totalBytes)}</b>
+              <span />
+              <button className="btn sm" disabled={busy} onClick={() => remove()}>전체 삭제</button>
+            </div>
+          )}
+        </div>
+      )}
+      {msg && <span className={msg.error ? 'error' : ''}>{msg.text}</span>}
+    </div>
+  );
+}
+
+/** 브라우저 로컬 Whisper 모델은 크롬 내부 캐시에 있어서 폴더를 고를 수 없다. 지우기만 제공한다. */
+function BrowserModelsClear() {
+  const [msg, setMsg] = useState<string>();
+  const clear = async () => {
+    if (!confirm('브라우저에 받아 둔 Whisper 모델을 모두 지울까요? 다음에 쓸 때 다시 내려받습니다.')) return;
+    const names = (await caches.keys()).filter((k) => k.includes('transformers'));
+    await Promise.all(names.map((k) => caches.delete(k)));
+    const est = await navigator.storage.estimate().catch(() => undefined);
+    setMsg(`지웠습니다.${est?.usage !== undefined ? ` 지금 확장이 쓰는 용량: ${mbText(est.usage)}` : ''}`);
+  };
+  return (
+    <div className="field wide">
+      <span>받은 모델 지우기</span>
+      <div className="row-inline">
+        <button className="btn sm" onClick={clear}>브라우저 모델 전체 삭제</button>
+        {msg && <span className="small">{msg}</span>}
+      </div>
+      <span>브라우저 로컬 모델은 크롬 내부 저장소에 있어서 폴더를 바꿀 수 없습니다. 확장을 지우면 함께 지워집니다.</span>
     </div>
   );
 }
@@ -122,6 +328,7 @@ function BrowserWhisperDetail({ model, onModel, language, onLanguage }: {
           받은 모델은 브라우저에 저장되고, 소리는 밖으로 나가지 않습니다.
         </span>
       </div>
+      <BrowserModelsClear />
     </div>
   );
 }
@@ -131,6 +338,21 @@ function Options() {
   const [keys, setKeys] = useState<ApiKeys>({});
   const [saved, setSaved] = useState<string>();
   const [loaded, setLoaded] = useState(false);
+  const [host, setHost] = useState<HostState>({ status: 'checking' });
+
+  const checkHost = async (reconnect: boolean) => {
+    setHost({ status: 'checking' });
+    if (reconnect) await chrome.runtime.sendMessage({ target: 'bg', type: 'HOST_RECONNECT' }).catch(() => {});
+    try {
+      const hello = await hostCall<HostHello>({ type: 'hello', protocol: 1 }, 20_000);
+      setHost({ status: 'ok', hello });
+    } catch (e) {
+      setHost({ status: 'none', error: (e as Error).message });
+    }
+  };
+  useEffect(() => {
+    void checkHost(false);
+  }, []);
 
   useEffect(() => {
     Promise.all([loadSettings(), loadKeys()]).then(([a, b]) => {
@@ -158,16 +380,23 @@ function Options() {
 
   if (!loaded) return null;
   const audioOut = s.stt.engine === 'cloud';
+  const hello = host.status === 'ok' ? host.hello : null;
+  const sttCards = STT_CARDS.map((c) => (c.id === 'host' ? { ...c, ready: !!hello?.whisper.available } : c));
+  const sumCards = SUM_CARDS.map((c) => (c.id === 'cloud' ? c : { ...c, ready: !!hello?.clis.some((x) => x.id === c.id) }));
+  const cliInfo = hello?.clis.find((x) => x.id === s.summary.cli);
 
   return (
     <div className="page">
       <h1><Logo size={22} /> Clipnote 설정</h1>
+      <HostCard host={host} onRecheck={checkHost} />
 
       <section>
         <h2>받아쓰기 (STT)</h2>
         <p className="muted small">녹화한 소리를 글자로 바꾸는 엔진입니다.</p>
-        <Cards cards={STT_CARDS} value={s.stt.engine} onPick={(engine) => set('stt', { engine })} />
-        {s.stt.engine === 'browser' ? (
+        <Cards cards={sttCards} value={s.stt.engine} onPick={(engine) => set('stt', { engine })} />
+        {s.stt.engine === 'host' ? (
+          <HostWhisperDetail model={s.stt.hostModel} onModel={(hostModel) => set('stt', { hostModel })} language={s.stt.language} onLanguage={(language) => set('stt', { language })} gpu={!!hello?.gpu.cuda} />
+        ) : s.stt.engine === 'browser' ? (
           <BrowserWhisperDetail model={s.stt.browserModel} onModel={(browserModel) => set('stt', { browserModel })} language={s.stt.language} onLanguage={(language) => set('stt', { language })} />
         ) : (
         <div className="detail">
@@ -198,25 +427,55 @@ function Options() {
 
       <section>
         <h2>요약</h2>
-        <p className="muted small">받아 적은 글을 요약 노트로 정리하는 엔진입니다. CLI 요약은 Clipnote Host가 나오면 쓸 수 있습니다.</p>
-        <Cards cards={SUM_CARDS} value={sumId} onPick={(id) => set('summary', id === 'cloud' ? { engine: 'cloud' } : { engine: 'cli', cli: id })} />
+        <p className="muted small">받아 적은 글을 요약 노트로 정리하는 엔진입니다. CLI는 Clipnote Host가 이 PC에서 찾은 것만 고를 수 있습니다.</p>
+        <Cards cards={sumCards} value={sumId} onPick={(id) => set('summary', id === 'cloud' ? { engine: 'cloud' } : { engine: 'cli', cli: id })} />
         <div className="detail">
-          <label className="field">
-            <span>모델</span>
-            <input type="text" value={s.summary.model} onChange={(e) => set('summary', { model: e.target.value })} />
-          </label>
-          <label className="field">
-            <span>Anthropic API 키</span>
-            <input type="password" placeholder="sk-ant-..." value={keys.anthropic ?? ''} onChange={(e) => setKeys({ ...keys, anthropic: e.target.value })} />
-          </label>
-          <label className="field">
-            <span>정리 깊이</span>
-            <select value={s.summary.effort} onChange={(e) => set('summary', { effort: e.target.value as Settings['summary']['effort'] })}>
-              <option value="low">빠르게 (low)</option>
-              <option value="medium">보통 (medium)</option>
-              <option value="high">꼼꼼하게 (high)</option>
-            </select>
-          </label>
+          {s.summary.engine === 'cli' ? (
+            <>
+              <div className="field wide">
+                <span>실행</span>
+                <div className="small">
+                  {cliInfo ? (
+                    <>
+                      <span className="mono">{cliInfo.path}</span> · {cliInfo.version}
+                    </>
+                  ) : (
+                    'Host 연결 후 표시됩니다.'
+                  )}
+                  <br />
+                  빈 임시 폴더에서 도구(파일·명령) 사용을 끈 채로 실행하고, 받아 적은 글은 입력으로만 넘깁니다. 로그인이 풀려 있으면 터미널에서{' '}
+                  <span className="mono">{s.summary.cli}</span>를 한 번 실행해 로그인하세요.
+                </div>
+              </div>
+              <label className="field">
+                <span>제한 시간</span>
+                <select value={s.summary.cliTimeoutSec} onChange={(e) => set('summary', { cliTimeoutSec: Number(e.target.value) })}>
+                  <option value={180}>3분</option>
+                  <option value={300}>5분</option>
+                  <option value={600}>10분</option>
+                </select>
+              </label>
+            </>
+          ) : (
+            <>
+              <label className="field">
+                <span>모델</span>
+                <input type="text" value={s.summary.model} onChange={(e) => set('summary', { model: e.target.value })} />
+              </label>
+              <label className="field">
+                <span>Anthropic API 키</span>
+                <input type="password" placeholder="sk-ant-..." value={keys.anthropic ?? ''} onChange={(e) => setKeys({ ...keys, anthropic: e.target.value })} />
+              </label>
+              <label className="field">
+                <span>정리 깊이</span>
+                <select value={s.summary.effort} onChange={(e) => set('summary', { effort: e.target.value as Settings['summary']['effort'] })}>
+                  <option value="low">빠르게 (low)</option>
+                  <option value="medium">보통 (medium)</option>
+                  <option value="high">꼼꼼하게 (high)</option>
+                </select>
+              </label>
+            </>
+          )}
           <label className="field">
             <span>템플릿</span>
             <select value={s.summary.template} onChange={(e) => set('summary', { template: e.target.value as Settings['summary']['template'] })}>
@@ -260,7 +519,7 @@ function Options() {
       <div className="privacy">
         <b>지금 설정에서 밖으로 나가는 것</b>
         <div className={audioOut ? 'out' : 'in'}>오디오: {audioOut ? 'OpenAI 서버로 전송' : '내 컴퓨터에서만 처리'}</div>
-        <div className="out">받아 적은 텍스트: {sumId === 'cloud' ? 'Anthropic 서버로 전송' : '선택한 CLI 회사 서버로 전송'}</div>
+        <div className="out">받아 적은 텍스트: {sumId === 'cloud' ? 'Anthropic 서버로 전송 (API)' : `${CLI_COMPANY[sumId]} 서버로 전송 (${sumId} CLI)`}</div>
         <div className="in">녹화 영상: 항상 내 컴퓨터(브라우저 저장소)에만 저장</div>
         <div className="muted small">API 키는 이 컴퓨터의 크롬 저장소에만 보관하고, 해당 API를 부를 때만 씁니다.</div>
       </div>

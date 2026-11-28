@@ -40,9 +40,24 @@ npm test          # 단위 테스트
 |---|---|
 | 영상 요소 자동 감지 · 드래그 선택 · 스크롤 추적 | 완료 |
 | 선택 영역만 잘라 녹화 (WebM VP9/Opus), 일시정지 | 완료 |
-| 클라우드 STT (OpenAI whisper-1 등), 30초 청크 실시간 받아쓰기 | 완료 |
-| Claude API 요약 (강의 노트 / 회의록 / 간단 요약 / 직접 입력) | 완료 |
+| 받아쓰기: 브라우저 로컬 Whisper (무료, 기본값) | 완료 |
+| 받아쓰기: 로컬 Host Whisper (무료, 그래픽카드) | 완료 |
+| 받아쓰기: 클라우드 STT (OpenAI, 유료) | 완료 |
+| 요약: Claude Code / Gemini / Codex CLI (Host, API 키 불필요) | 완료 (Claude Code 확인, Gemini·Codex는 미확인) |
+| 요약: Claude API (유료) | 완료 |
 | 라이브러리 · 검색 · 내보내기 · 요약 다시 만들기 | 완료 |
-| 브라우저 로컬 Whisper | 준비 중 (M2) |
-| Clipnote Host (GPU Whisper, Claude Code / Gemini / Codex CLI 요약) | 준비 중 (M2) |
 | MP4 내보내기 | 준비 중 (P2) |
+
+## Clipnote Host (선택)
+
+크롬 밖에서 그래픽카드 받아쓰기(faster-whisper)와 CLI 요약을 대신 실행하는 작은 Python 프로그램입니다.
+
+```powershell
+# 프로젝트 폴더에서 (확장 ID는 확장 설정 화면 맨 위 Host 칸에 나옵니다)
+powershell -ExecutionPolicy Bypass -File host\install.ps1 -ExtensionId <확장 ID> -Gpu
+# 제거
+powershell -ExecutionPolicy Bypass -File host\uninstall.ps1
+```
+
+- 설치 위치: `%LOCALAPPDATA%\Clipnote\host` (가상환경, 모델, 로그 `host.log`)
+- 시험: `python host/test_host.py` (연결·CLI 감지), `--claude` (실제 요약 1회)

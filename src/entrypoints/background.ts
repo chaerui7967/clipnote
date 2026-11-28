@@ -1,6 +1,7 @@
 import type { ContentMsg, Msg } from '@/core/messages';
 import { broadcast } from '@/core/messages';
 import { markInterrupted } from '@/core/db';
+import { friendlyHostError, HOST_NAME, type HostRequest, type HostResult } from '@/core/host';
 import { loadKeys, loadSettings } from '@/core/settings';
 import type { Session, SessionState } from '@/core/types';
 
@@ -83,6 +84,70 @@ function log(line: string): void {
   void chrome.storage.session.get('debugLog').then(({ debugLog }) => {
     const list = Array.isArray(debugLog) ? (debugLog as string[]) : [];
     return chrome.storage.session.set({ debugLog: [...list, entry].slice(-40) });
+  });
+}
+
+// ---------- Clipnote Host (Native Messaging) ----------
+// 연결은 배경 스크립트 하나가 들고, 다른 페이지는 HOST_REQUEST 메시지로 부탁한다.
+// 포트가 열려 있는 동안 서비스 워커는 꺼지지 않는다.
+
+let hostPort: chrome.runtime.Port | null = null;
+let hostNextId = 1;
+const hostPending = new Map<number, { resolve: (r: HostResult) => void; timer: ReturnType<typeof setTimeout> }>();
+
+function connectHost(): chrome.runtime.Port {
+  if (hostPort) return hostPort;
+  const port = chrome.runtime.connectNative(HOST_NAME);
+  port.onMessage.addListener((m: { id?: number; event?: string; message?: string } & Record<string, unknown>) => {
+    if (m.event) {
+      log(`[Host] ${m.message ?? m.event}`);
+      broadcast({ target: 'broadcast', type: 'HOST_EVENT', message: String(m.message ?? m.event) });
+      return;
+    }
+    const p = m.id !== undefined ? hostPending.get(m.id) : undefined;
+    if (!p) return;
+    clearTimeout(p.timer);
+    hostPending.delete(m.id!);
+    p.resolve(m.ok ? (m as unknown as HostResult) : { ok: false, error: String(m.error ?? '알 수 없는 오류') });
+  });
+  port.onDisconnect.addListener(() => {
+    const raw = chrome.runtime.lastError?.message ?? 'Host 연결이 끊어졌습니다.';
+    const error = friendlyHostError(raw);
+    log(`[Host] 연결 끊김: ${raw}`);
+    for (const [, p] of hostPending) {
+      clearTimeout(p.timer);
+      p.resolve({ ok: false, error });
+    }
+    hostPending.clear();
+    if (hostPort === port) hostPort = null;
+  });
+  hostPort = port;
+  return port;
+}
+
+function hostRequest(payload: HostRequest, timeoutMs: number): Promise<HostResult> {
+  return new Promise((resolve) => {
+    let port: chrome.runtime.Port;
+    try {
+      port = connectHost();
+    } catch (e) {
+      resolve({ ok: false, error: friendlyHostError((e as Error).message) });
+      return;
+    }
+    const id = hostNextId++;
+    const timer = setTimeout(() => {
+      hostPending.delete(id);
+      if (payload.type === 'summarize') port.postMessage({ id: hostNextId++, type: 'cancel', target: String(id) });
+      resolve({ ok: false, error: `Host 응답이 ${Math.round(timeoutMs / 1000)}초 안에 오지 않았습니다.` });
+    }, timeoutMs);
+    hostPending.set(id, { resolve, timer });
+    try {
+      port.postMessage({ id, ...payload });
+    } catch (e) {
+      clearTimeout(timer);
+      hostPending.delete(id);
+      resolve({ ok: false, error: friendlyHostError((e as Error).message) });
+    }
   });
 }
 
@@ -251,6 +316,14 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender): Promise<u
 
     case 'GET_SESSION':
       return getSession();
+
+    case 'HOST_REQUEST':
+      return hostRequest(msg.payload, msg.timeoutMs);
+
+    case 'HOST_RECONNECT':
+      hostPort?.disconnect();
+      hostPort = null;
+      return { ok: true };
 
     case 'SELECT_CANCEL':
       log('사용자가 선택을 취소했습니다.');

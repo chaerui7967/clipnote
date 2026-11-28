@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 import { clock } from '../format';
+import { hostCall } from '../host';
 import type { ApiKeys, Settings } from '../settings';
 import type { Note, Segment } from '../types';
 
@@ -103,10 +104,55 @@ export class ClaudeSummary implements SummaryProvider {
   }
 }
 
-export function createSummary(settings: Settings, keys: ApiKeys): SummaryProvider {
-  if (settings.summary.engine === 'cli') {
-    throw new SummaryUnavailableError('NOT_IMPLEMENTED', 'CLI 요약은 Clipnote Host가 필요합니다. 아직 준비 중입니다 (M2).');
+/** 노트 JSON 스키마 (CLI에 넘길 형식) */
+function noteJsonSchema(): Record<string, unknown> {
+  const s = z.toJSONSchema(NoteSchema) as Record<string, unknown>;
+  delete s.$schema;
+  return s;
+}
+
+const CLI_NAMES = { claude: 'Claude Code CLI', gemini: 'Gemini CLI', codex: 'Codex CLI' } as const;
+
+/** Clipnote Host가 내 PC의 claude / gemini / codex 명령으로 요약한다 (API 키 없이 내 구독 사용) */
+export class CliSummary implements SummaryProvider {
+  readonly label: string;
+  readonly model: string;
+
+  constructor(private readonly settings: Settings['summary']) {
+    this.model = CLI_NAMES[settings.cli];
+    this.label = `${CLI_NAMES[settings.cli]} (Clipnote Host)`;
   }
+
+  async summarize(input: SummaryInput): Promise<Note> {
+    const { system, user } = buildPrompt(input, this.settings);
+    const schema = noteJsonSchema();
+    const prompt =
+      `${system}
+
+${user}
+
+` +
+      `결과는 아래 JSON 스키마를 따르는 JSON 객체 하나로만 답하세요. 다른 설명은 쓰지 마세요.
+${JSON.stringify(schema)}`;
+    const timeoutSec = this.settings.cliTimeoutSec || 300;
+    let lastErr = '';
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = await hostCall<{ data: unknown; raw: string | null }>(
+        { type: 'summarize', cli: this.settings.cli, prompt: attempt ? `${prompt}
+
+반드시 JSON 객체만 출력하세요.` : prompt, schema, timeoutSec },
+        (timeoutSec + 30) * 1000,
+      );
+      const parsed = NoteSchema.safeParse(r.data);
+      if (parsed.success) return parsed.data;
+      lastErr = r.raw ? `JSON이 아닌 답이 왔습니다: ${r.raw.slice(0, 200)}` : parsed.error.message.slice(0, 300);
+    }
+    throw new Error(`요약 형식이 맞지 않습니다. ${lastErr}`);
+  }
+}
+
+export function createSummary(settings: Settings, keys: ApiKeys): SummaryProvider {
+  if (settings.summary.engine === 'cli') return new CliSummary(settings.summary);
   if (!keys.anthropic) {
     throw new SummaryUnavailableError('NO_KEY', 'Anthropic API 키가 없어 요약을 건너뜁니다. 설정에서 키를 넣어 주세요.');
   }

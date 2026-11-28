@@ -11,6 +11,8 @@ export type Msg =
   | { target: 'bg'; type: 'SESSION_ARM'; tabId: number }
   | { target: 'bg'; type: 'REC_CONTROL'; action: 'pause' | 'resume' | 'stop' }
   | { target: 'bg'; type: 'GET_SESSION' }
+  | { target: 'bg'; type: 'HOST_REQUEST'; payload: import('./host').HostRequest; timeoutMs: number }
+  | { target: 'bg'; type: 'HOST_RECONNECT' }
   // 콘텐츠 → 배경
   | { target: 'bg'; type: 'SELECT_CONFIRM'; mode: SelectMode; rect: CropRect; options: RecordOptions }
   | { target: 'bg'; type: 'SELECT_CANCEL' }
@@ -39,6 +41,7 @@ export type Msg =
   | { target: 'broadcast'; type: 'SESSION_ERROR'; code: string; message: string; recordingId?: string }
   | { target: 'broadcast'; type: 'WARN'; code: 'BLACK_FRAME' | 'STT_FAILED' | 'NO_STT_KEY' | 'NO_SUMMARY_KEY' | 'OFFSCREEN_RECT'; message: string }
   | { target: 'broadcast'; type: 'LOG'; line: string }
+  | { target: 'broadcast'; type: 'HOST_EVENT'; message: string }
   | { target: 'broadcast'; type: 'MODEL_PROGRESS'; percent: number; label: string; done: boolean }
   | { target: 'broadcast'; type: 'SESSION_STATE'; state: SessionState; recordingId?: string };
 

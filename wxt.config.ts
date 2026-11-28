@@ -16,6 +16,7 @@ export default defineConfig({
       'unlimitedStorage',
       'downloads',
       'sidePanel',
+      'nativeMessaging', // Clipnote Host (설치한 경우만 사용)
     ],
     optional_host_permissions: ['https://api.openai.com/*', 'https://api.anthropic.com/*'],
     action: { default_title: 'Clipnote' },

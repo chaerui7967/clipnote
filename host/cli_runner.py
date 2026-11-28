@@ -1,0 +1,170 @@
+"""설치된 claude / gemini / codex CLI 를 찾아 요약을 맡긴다.
+
+안전 규칙
+- 받아쓰기 텍스트(프롬프트)는 명령 인자가 아니라 stdin 으로만 넣는다. 인자에는 이 파일에 고정된 값만 들어간다.
+- 매번 새 빈 임시 폴더에서 실행하고 끝나면 지운다. CLI가 내 파일을 읽지 못하게 하기 위해서다.
+- 도구(파일·셸)를 끄는 옵션, 읽기 전용 옵션을 켠다.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from typing import Callable
+
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+GEMINI_INSTRUCTION = "Follow the instructions in the input exactly. Reply with a single JSON object only."
+
+
+def _wrap(path: str, args: list[str]) -> list[str] | str:
+    """Windows의 npm 설치 CLI는 .cmd 파일이라 cmd.exe로 실행해야 한다. 인자는 모두 고정값이다."""
+    if sys.platform == "win32" and path.lower().endswith((".cmd", ".bat")):
+        return f'cmd.exe /d /s /c "{subprocess.list2cmdline([path, *args])}"'
+    return [path, *args]
+
+
+def _extract_json(text: str) -> object | None:
+    """출력에서 첫 JSON 객체를 꺼낸다 (앞뒤 설명이나 ``` 가 붙어 있어도)."""
+    start = text.find("{")
+    while start != -1:
+        depth, in_str, esc = 0, False, False
+        for i in range(start, len(text)):
+            ch = text[i]
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+            elif ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        return json.loads(text[start : i + 1])
+                    except json.JSONDecodeError:
+                        break
+        start = text.find("{", start + 1)
+    return None
+
+
+def _kill_tree(p: subprocess.Popen) -> None:
+    if p.poll() is not None:
+        return
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=NO_WINDOW)
+    else:
+        p.kill()
+
+
+class CliRunner:
+    def __init__(self) -> None:
+        self._cache: list[dict] | None = None
+        self._procs: dict[str, subprocess.Popen] = {}
+        self._lock = threading.Lock()
+
+    def detect(self, refresh: bool = False) -> list[dict]:
+        if self._cache is not None and not refresh:
+            return self._cache
+        found = []
+        for name in ("claude", "gemini", "codex"):
+            path = shutil.which(name)
+            if not path:
+                continue
+            version = ""
+            try:
+                r = subprocess.run(_wrap(path, ["--version"]), capture_output=True, timeout=15, creationflags=NO_WINDOW)
+                version = (r.stdout or r.stderr).decode("utf-8", "replace").strip().splitlines()[0][:80] if (r.stdout or r.stderr) else ""
+                if r.returncode != 0:
+                    continue
+            except Exception:  # noqa: BLE001 - 실행이 안 되면 없는 것으로 본다
+                continue
+            found.append({"id": name, "path": path, "version": version})
+        self._cache = found
+        return found
+
+    def _command(self, name: str, path: str, schema: dict | None, out_file: str) -> list[str] | str:
+        if name == "claude":
+            args = ["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"]
+            if schema:
+                args += ["--json-schema", json.dumps(schema, ensure_ascii=False)]
+            return _wrap(path, args)
+        if name == "gemini":
+            return _wrap(path, ["-p", GEMINI_INSTRUCTION])
+        if name == "codex":
+            return _wrap(path, ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "--output-last-message", out_file, "-"])
+        raise ValueError(f"지원하지 않는 CLI: {name}")
+
+    def run(self, name: str, prompt: str, schema: dict | None, timeout: float, job_id: str, on_status: Callable[[str], None]) -> dict:
+        cli = next((c for c in self.detect() if c["id"] == name), None) or next((c for c in self.detect(refresh=True) if c["id"] == name), None)
+        if not cli:
+            raise RuntimeError(f"{name} CLI를 이 PC에서 찾을 수 없습니다. 설치 후 확장 설정에서 'CLI 다시 찾기'를 눌러 주세요.")
+        work = tempfile.mkdtemp(prefix="clipnote-")
+        out_file = os.path.join(work, "last-message.txt")
+        t0 = time.time()
+        try:
+            on_status(f"{name}로 요약 중…")
+            p = subprocess.Popen(
+                self._command(name, cli["path"], schema, out_file),
+                cwd=work,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                creationflags=NO_WINDOW,
+            )
+            with self._lock:
+                self._procs[job_id] = p
+            try:
+                out, err = p.communicate(prompt.encode("utf-8"), timeout=timeout)
+            except subprocess.TimeoutExpired:
+                _kill_tree(p)
+                raise RuntimeError(f"{name} 요약이 {int(timeout)}초 안에 끝나지 않아 중단했습니다.")
+            stdout = out.decode("utf-8", "replace")
+            stderr = err.decode("utf-8", "replace")
+            if p.returncode != 0:
+                hint = " 터미널에서 한 번 실행해 로그인 상태를 확인해 주세요." if "login" in (stdout + stderr).lower() or "auth" in (stdout + stderr).lower() else ""
+                raise RuntimeError(f"{name} 실행 실패 (코드 {p.returncode}).{hint} {(stderr or stdout).strip()[-400:]}")
+
+            secs = round(time.time() - t0, 1)
+            if name == "claude":
+                res = json.loads(stdout)
+                if res.get("is_error"):
+                    raise RuntimeError(f"claude 오류: {res.get('result') or res.get('subtype')}")
+                data = res.get("structured_output")
+                if data is None:
+                    data = _extract_json(str(res.get("result", "")))
+                return {"data": data, "raw": None if data is not None else res.get("result"), "seconds": secs}
+            text = stdout
+            if name == "codex" and os.path.exists(out_file):
+                with open(out_file, encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+            data = _extract_json(text)
+            return {"data": data, "raw": None if data is not None else text[-20000:], "seconds": secs}
+        finally:
+            with self._lock:
+                self._procs.pop(job_id, None)
+            shutil.rmtree(work, ignore_errors=True)
+
+    def cancel(self, job_id: str) -> bool:
+        with self._lock:
+            p = self._procs.get(job_id)
+        if p:
+            _kill_tree(p)
+            return True
+        return False
+
+    def cancel_all(self) -> None:
+        with self._lock:
+            procs = list(self._procs.values())
+        for p in procs:
+            _kill_tree(p)

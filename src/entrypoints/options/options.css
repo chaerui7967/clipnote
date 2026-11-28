@@ -23,3 +23,15 @@ h2 { font-size: 15px; margin: 0 0 2px; }
 .row-inline { display: flex; align-items: center; gap: 10px; }
 .row-inline .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .row-inline .bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+
+.hostcard { margin-top: 16px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.hc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hc-head .grow { flex: 1; }
+.led { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+.led.on { background: var(--ok); }
+.hc-body { margin-top: 8px; display: grid; gap: 6px; }
+.hc-body pre { white-space: pre-wrap; word-break: break-all; background: var(--surface-2); padding: 8px; border-radius: 6px; margin: 0; }
+
+.row-inline input[type="text"] { flex: 1; }
+.models { display: grid; gap: 4px; margin-top: 6px; }
+.model-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; font-size: 13px; color: var(--text); }

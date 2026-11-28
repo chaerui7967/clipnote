@@ -2,6 +2,7 @@ import type { AudioChunk } from '../chunker';
 import type { ApiKeys, Settings } from '../settings';
 import type { Language, Segment } from '../types';
 import { BrowserWhisperStt, type WhisperEvents } from './browser-whisper';
+import { HostWhisperStt } from './host-whisper';
 import { OpenAiStt } from './openai';
 
 export interface SttOptions {
@@ -41,6 +42,6 @@ export function createStt(settings: Settings, keys: ApiKeys, events: WhisperEven
     case 'browser':
       return new BrowserWhisperStt(settings.stt.browserModel, events);
     case 'host':
-      throw new SttUnavailableError('NOT_IMPLEMENTED', '로컬 Host Whisper는 아직 준비 중입니다 (M2).');
+      return new HostWhisperStt(settings.stt.hostModel);
   }
 }
