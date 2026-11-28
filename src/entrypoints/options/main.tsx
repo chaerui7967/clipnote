@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { hostCall, type HostHello, type HostModelsInfo } from '@/core/host';
+import { clearSaveFolder, getSaveFolder, pickSaveFolder } from '@/core/save';
 import { WhisperClient } from '@/core/stt/browser-whisper';
 import {
   type ApiKeys,
@@ -38,6 +39,17 @@ const STT_CARDS: EngineCard<Settings['stt']['engine']>[] = [
 
 type SumId = 'cloud' | 'claude' | 'gemini' | 'codex';
 const CLI_COMPANY = { claude: 'Anthropic', gemini: 'Google', codex: 'OpenAI' } as const;
+/** 입력칸 제안 목록 (예시). Claude Code는 opus/sonnet/haiku 같은 별칭도 받는다 */
+const CLI_MODEL_SUGGEST = {
+  claude: ['opus', 'sonnet', 'haiku', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
+  gemini: ['gemini-2.5-pro', 'gemini-2.5-flash'],
+  codex: [] as string[],
+} as const;
+const CLI_MODEL_HINT = {
+  claude: '예: sonnet (빠름), opus (꼼꼼함)',
+  gemini: '예: gemini-2.5-flash',
+  codex: '터미널에서 codex 실행 후 /model 로 이름 확인',
+} as const;
 const SUM_CARDS: EngineCard<SumId>[] = [
   { id: 'cloud', name: '클라우드 API (Claude)', where: '회사 서버', desc: 'Claude API를 내 API 키로 직접 호출합니다.', tags: [['API 키 필요'], ['쓴 만큼 과금']], ready: true },
   { id: 'claude', name: 'Claude Code CLI', where: '내 PC에서 실행 → Anthropic', desc: '설치된 claude 명령으로 요약합니다. 내 구독을 씁니다.', tags: [['API 키 불필요', 'good'], ['Host 필요']], ready: false },
@@ -124,6 +136,7 @@ function HostWhisperDetail({ model, onModel, language, onLanguage, gpu }: {
   gpu: boolean;
 }) {
   const [state, setState] = useState<{ busy: boolean; text?: string; error?: string }>({ busy: false });
+  const [modelsVersion, setModelsVersion] = useState(0);
   useBroadcast((m) => {
     if (m.type === 'HOST_EVENT') setState((s) => (s.busy ? { ...s, text: m.message } : s));
   });
@@ -134,6 +147,8 @@ function HostWhisperDetail({ model, onModel, language, onLanguage, gpu }: {
       setState({ busy: false, text: `준비 완료 · ${r.device === 'cuda' ? '그래픽카드' : 'CPU'} · ${r.seconds}초` });
     } catch (e) {
       setState({ busy: false, error: (e as Error).message });
+    } finally {
+      setModelsVersion((v) => v + 1); // 아래 모델 목록 새로고침
     }
   };
   return (
@@ -156,7 +171,7 @@ function HostWhisperDetail({ model, onModel, language, onLanguage, gpu }: {
         {state.error && <div className="error">{state.error}</div>}
         <span>{gpu ? '그래픽카드(CUDA)로 실행합니다.' : '그래픽카드를 못 찾아 CPU로 실행합니다. small 모델을 추천합니다.'}</span>
       </div>
-      <HostModelsFolder />
+      <HostModelsFolder version={modelsVersion} />
     </div>
   );
 }
@@ -165,7 +180,7 @@ function HostWhisperDetail({ model, onModel, language, onLanguage, gpu }: {
 const mbText = (n: number) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)}GB` : `${Math.round(n / 1048576)}MB`);
 
 /** Host 모델 폴더: 위치 바꾸기, 받은 모델 보기·지우기 */
-function HostModelsFolder() {
+function HostModelsFolder({ version }: { version: number }) {
   const [info, setInfo] = useState<HostModelsInfo>();
   const [dir, setDir] = useState('');
   const [msg, setMsg] = useState<{ text: string; error?: boolean }>();
@@ -180,9 +195,10 @@ function HostModelsFolder() {
       setMsg({ text: (e as Error).message, error: true });
     }
   };
+  // 모델을 새로 받으면(version이 바뀌면) 목록을 다시 읽는다
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [version]);
 
   const run = async (fn: () => Promise<HostModelsInfo>, ok: string) => {
     setBusy(true);
@@ -201,6 +217,22 @@ function HostModelsFolder() {
   const changeDir = (target: string) =>
     run(() => hostCall<HostModelsInfo>({ type: 'models.setDir', dir: target }, 30_000), '모델 폴더를 바꿨습니다. 기존 폴더의 모델은 옮기지 않으니 필요 없으면 지우세요.');
 
+  /** 폴더 선택 창은 Host가 띄운다 (확장은 실제 경로를 알 수 없어서) */
+  const pick = async () => {
+    setBusy(true);
+    setMsg({ text: '폴더 선택 창이 열렸습니다. 작업 표시줄도 확인해 보세요.' });
+    try {
+      const r = await hostCall<{ dir: string | null }>({ type: 'models.pickDir', initial: info?.dir }, 10 * 60_000);
+      setBusy(false);
+      if (!r.dir) return setMsg(undefined);
+      if (r.dir === info?.dir) return setMsg({ text: '지금 쓰는 폴더와 같습니다.' });
+      await changeDir(r.dir);
+    } catch (e) {
+      setBusy(false);
+      setMsg({ text: (e as Error).message, error: true });
+    }
+  };
+
   const remove = (folder?: string) => {
     const what = folder ? `${folder.split('--').pop()} 모델을` : '이 폴더의 모델을 모두';
     if (!confirm(`${what} 지울까요? 다음에 쓸 때 다시 내려받습니다.`)) return;
@@ -209,10 +241,11 @@ function HostModelsFolder() {
 
   return (
     <div className="field wide">
-      <span>모델 저장 폴더</span>
+      <span>모델 저장 폴더 · '폴더 선택…'으로 고르거나, 경로를 직접 고친 뒤 '변경'</span>
       <div className="row-inline">
         <input type="text" value={dir} placeholder="예: D:\AI\clipnote-models" onChange={(e) => setDir(e.target.value)} />
-        <button className="btn sm" disabled={busy || !dir.trim() || dir === info?.dir} onClick={() => changeDir(dir)}>변경</button>
+        <button className="btn sm" disabled={busy} onClick={pick}>폴더 선택…</button>
+        <button className="btn sm" disabled={busy || !dir.trim() || dir === info?.dir} title="경로를 직접 고쳐 넣었을 때 적용" onClick={() => changeDir(dir)}>변경</button>
         <button className="btn sm" disabled={busy} onClick={() => changeDir('')} title="%LOCALAPPDATA%\Clipnote\host\models">기본값</button>
       </div>
       {info && (
@@ -258,6 +291,74 @@ function BrowserModelsClear() {
       </div>
       <span>브라우저 로컬 모델은 크롬 내부 저장소에 있어서 폴더를 바꿀 수 없습니다. 확장을 지우면 함께 지워집니다.</span>
     </div>
+  );
+}
+
+
+/** 내보내기 파일 저장 위치 */
+function SaveSection({ save, onChange }: { save: Settings['save']; onChange: (p: Partial<Settings['save']>) => void }) {
+  const [folder, setFolder] = useState<string>();
+  const [msg, setMsg] = useState<{ text: string; error?: boolean }>();
+  useEffect(() => {
+    getSaveFolder().then((h) => setFolder(h?.name)).catch(() => {});
+  }, []);
+
+  const pick = async () => {
+    try {
+      const h = await pickSaveFolder();
+      if (!h) return;
+      setFolder(h.name);
+      onChange({ mode: 'folder' });
+      setMsg({ text: `'${h.name}' 폴더에 저장합니다. 저장을 눌러 설정을 적용하세요.` });
+    } catch (e) {
+      setMsg({ text: (e as Error).message, error: true });
+    }
+  };
+
+  return (
+    <section>
+      <h2>저장 위치</h2>
+      <p className="muted small">영상(.webm), 자막(.srt/.vtt), 노트(.md)를 내보낼 때 저장할 곳입니다.</p>
+      <div className="detail">
+        <label className="radio wide">
+          <input type="radio" checked={save.mode === 'downloads'} onChange={() => onChange({ mode: 'downloads' })} />
+          <span>
+            <b>다운로드 폴더 안</b>
+            <span className="row-inline small">
+              다운로드\
+              <input type="text" value={save.subfolder} placeholder="비우면 다운로드 폴더에 바로" onChange={(e) => onChange({ subfolder: e.target.value })} />
+            </span>
+            <span className="muted small">하위 폴더는 '강의/미술사'처럼 여러 단계로 써도 됩니다. 다운로드 폴더 자체는 크롬 설정에서 바꿀 수 있습니다.</span>
+          </span>
+        </label>
+        <label className="radio wide">
+          <input type="radio" checked={save.mode === 'ask'} onChange={() => onChange({ mode: 'ask' })} />
+          <span>
+            <b>저장할 때마다 위치 묻기</b>
+            <span className="muted small">파일마다 저장 창이 뜹니다. 마지막에 고른 폴더를 기억합니다.</span>
+          </span>
+        </label>
+        <label className="radio wide">
+          <input type="radio" checked={save.mode === 'folder'} disabled={!folder} onChange={() => onChange({ mode: 'folder' })} />
+          <span>
+            <b>내가 고른 폴더에 바로 저장</b>
+            <span className="row-inline small">
+              <span>{folder ? `📁 ${folder}` : '아직 고른 폴더가 없습니다'}</span>
+              <button className="btn sm" type="button" onClick={pick}>폴더 선택…</button>
+              {folder && (
+                <button className="btn sm" type="button" onClick={async () => {
+                  await clearSaveFolder();
+                  setFolder(undefined);
+                  if (save.mode === 'folder') onChange({ mode: 'downloads' });
+                }}>해제</button>
+              )}
+            </span>
+            <span className="muted small">D 드라이브 등 아무 폴더나 됩니다. 크롬을 다시 켜면 처음 저장할 때 한 번 더 허용을 물을 수 있습니다.</span>
+          </span>
+        </label>
+        {msg && <span className={`wide ${msg.error ? 'error' : 'small'}`}>{msg.text}</span>}
+      </div>
+    </section>
   );
 }
 
@@ -448,6 +549,22 @@ function Options() {
                 </div>
               </div>
               <label className="field">
+                <span>모델 (비우면 CLI 기본값)</span>
+                <input
+                  type="text"
+                  list={`models-${s.summary.cli}`}
+                  value={s.summary.cliModels[s.summary.cli]}
+                  placeholder={CLI_MODEL_HINT[s.summary.cli]}
+                  onChange={(e) => set('summary', { cliModels: { ...s.summary.cliModels, [s.summary.cli]: e.target.value.trim() } })}
+                />
+                <datalist id={`models-${s.summary.cli}`}>
+                  {CLI_MODEL_SUGGEST[s.summary.cli].map((m) => <option key={m} value={m} />)}
+                </datalist>
+                <span>
+                  목록은 예시입니다. CLI가 지원하는 모델 이름이면 무엇이든 됩니다. 실제로 쓰인 모델은 요약 결과 화면에 표시됩니다.
+                </span>
+              </label>
+              <label className="field">
                 <span>제한 시간</span>
                 <select value={s.summary.cliTimeoutSec} onChange={(e) => set('summary', { cliTimeoutSec: Number(e.target.value) })}>
                   <option value={180}>3분</option>
@@ -515,6 +632,8 @@ function Options() {
           </label>
         </div>
       </section>
+
+      <SaveSection save={s.save} onChange={(p) => set('save', p)} />
 
       <div className="privacy">
         <b>지금 설정에서 밖으로 나가는 것</b>

@@ -22,10 +22,11 @@ export type HostRequest =
   | { type: 'detect' }
   | { type: 'stt.load'; model: string; device?: 'auto' | 'cuda' | 'cpu' }
   | { type: 'stt.transcribe'; model: string; language?: string; pcm16: string }
-  | { type: 'summarize'; cli: string; prompt: string; schema?: unknown; timeoutSec: number }
+  | { type: 'summarize'; cli: string; prompt: string; schema?: unknown; timeoutSec: number; model?: string }
   | { type: 'cancel'; target: string }
   | { type: 'models.info' }
   | { type: 'models.setDir'; dir: string }
+  | { type: 'models.pickDir'; initial?: string }
   | { type: 'models.delete'; folder?: string };
 
 export interface HostModelsInfo {

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -57,6 +58,19 @@ def fresh_env() -> dict:
             merged.append(d)
     env["PATH"] = os.pathsep.join(merged)
     return env
+
+
+# 모델 이름은 명령 인자로 들어가므로(.cmd는 cmd.exe를 거침) 안전한 글자만 허용한다
+_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,79}$")
+
+
+def check_model(model: str | None) -> str | None:
+    if not model:
+        return None
+    model = model.strip()
+    if not _MODEL_RE.match(model):
+        raise ValueError(f"모델 이름에 쓸 수 없는 글자가 있습니다: {model!r}")
+    return model
 
 
 def _wrap(path: str, args: list[str]) -> list[str] | str:
@@ -132,19 +146,21 @@ class CliRunner:
         self._cache = found
         return found
 
-    def _command(self, name: str, path: str, schema: dict | None, out_file: str) -> list[str] | str:
+    def _command(self, name: str, path: str, schema: dict | None, out_file: str, model: str | None) -> list[str] | str:
+        m = ["--model", model] if model else []
         if name == "claude":
-            args = ["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"]
+            args = ["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands", *m]
             if schema:
                 args += ["--json-schema", json.dumps(schema, ensure_ascii=False)]
             return _wrap(path, args)
         if name == "gemini":
-            return _wrap(path, ["-p", GEMINI_INSTRUCTION])
+            return _wrap(path, [*m, "-p", GEMINI_INSTRUCTION])
         if name == "codex":
-            return _wrap(path, ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "--output-last-message", out_file, "-"])
+            return _wrap(path, ["exec", "--skip-git-repo-check", "--sandbox", "read-only", *m, "--output-last-message", out_file, "-"])
         raise ValueError(f"지원하지 않는 CLI: {name}")
 
-    def run(self, name: str, prompt: str, schema: dict | None, timeout: float, job_id: str, on_status: Callable[[str], None]) -> dict:
+    def run(self, name: str, prompt: str, schema: dict | None, timeout: float, job_id: str, on_status: Callable[[str], None], model: str | None = None) -> dict:
+        model = check_model(model)
         cli = next((c for c in self.detect() if c["id"] == name), None) or next((c for c in self.detect(refresh=True) if c["id"] == name), None)
         if not cli:
             raise RuntimeError(f"{name} CLI를 이 PC에서 찾을 수 없습니다. 설치 후 확장 설정에서 'CLI 다시 찾기'를 눌러 주세요.")
@@ -152,9 +168,9 @@ class CliRunner:
         out_file = os.path.join(work, "last-message.txt")
         t0 = time.time()
         try:
-            on_status(f"{name}로 요약 중…")
+            on_status(f"{name}로 요약 중… (모델: {model or 'CLI 기본값'})")
             p = subprocess.Popen(
-                self._command(name, cli["path"], schema, out_file),
+                self._command(name, cli["path"], schema, out_file, model),
                 cwd=work,
                 env=self._env,
                 stdin=subprocess.PIPE,
@@ -183,13 +199,16 @@ class CliRunner:
                 data = res.get("structured_output")
                 if data is None:
                     data = _extract_json(str(res.get("result", "")))
-                return {"data": data, "raw": None if data is not None else res.get("result"), "seconds": secs}
+                # Claude Code는 내부 잡일에 작은 모델도 쓰므로, 출력을 가장 많이 만든 모델을 요약 모델로 본다
+                usage = res.get("modelUsage") or {}
+                used = max(usage, key=lambda k: (usage[k] or {}).get("outputTokens", 0), default=None) or model
+                return {"data": data, "raw": None if data is not None else res.get("result"), "seconds": secs, "model": used}
             text = stdout
             if name == "codex" and os.path.exists(out_file):
                 with open(out_file, encoding="utf-8", errors="replace") as f:
                     text = f.read()
             data = _extract_json(text)
-            return {"data": data, "raw": None if data is not None else text[-20000:], "seconds": secs}
+            return {"data": data, "raw": None if data is not None else text[-20000:], "seconds": secs, "model": model}
         finally:
             with self._lock:
                 self._procs.pop(job_id, None)

@@ -116,11 +116,13 @@ const CLI_NAMES = { claude: 'Claude Code CLI', gemini: 'Gemini CLI', codex: 'Cod
 /** Clipnote Host가 내 PC의 claude / gemini / codex 명령으로 요약한다 (API 키 없이 내 구독 사용) */
 export class CliSummary implements SummaryProvider {
   readonly label: string;
-  readonly model: string;
+  model: string;
+  private readonly cliModel: string;
 
   constructor(private readonly settings: Settings['summary']) {
-    this.model = CLI_NAMES[settings.cli];
-    this.label = `${CLI_NAMES[settings.cli]} (Clipnote Host)`;
+    this.cliModel = settings.cliModels?.[settings.cli]?.trim() ?? '';
+    this.model = `${CLI_NAMES[settings.cli]} · ${this.cliModel || '기본 모델'}`;
+    this.label = `${CLI_NAMES[settings.cli]} (${this.cliModel || '기본 모델'})`;
   }
 
   async summarize(input: SummaryInput): Promise<Note> {
@@ -137,12 +139,21 @@ ${JSON.stringify(schema)}`;
     const timeoutSec = this.settings.cliTimeoutSec || 300;
     let lastErr = '';
     for (let attempt = 0; attempt < 2; attempt++) {
-      const r = await hostCall<{ data: unknown; raw: string | null }>(
-        { type: 'summarize', cli: this.settings.cli, prompt: attempt ? `${prompt}
+      const r = await hostCall<{ data: unknown; raw: string | null; model?: string | null }>(
+        {
+          type: 'summarize',
+          cli: this.settings.cli,
+          prompt: attempt ? `${prompt}
 
-반드시 JSON 객체만 출력하세요.` : prompt, schema, timeoutSec },
+반드시 JSON 객체만 출력하세요.` : prompt,
+          schema,
+          timeoutSec,
+          model: this.cliModel || undefined,
+        },
         (timeoutSec + 30) * 1000,
       );
+      // CLI가 알려 준 실제 모델 이름을 기록한다 (기본 모델일 때 무엇이 쓰였는지 보이게)
+      if (r.model) this.model = `${CLI_NAMES[this.settings.cli]} · ${r.model}`;
       const parsed = NoteSchema.safeParse(r.data);
       if (parsed.success) return parsed.data;
       lastErr = r.raw ? `JSON이 아닌 답이 왔습니다: ${r.raw.slice(0, 200)}` : parsed.error.message.slice(0, 300);

@@ -6,3 +6,8 @@ dist/
 .env
 __pycache__/
 *.pyc
+
+# 받은 Whisper 모델 (용량 큼, 저장소에 넣지 않음)
+model/
+models/
+*.bin

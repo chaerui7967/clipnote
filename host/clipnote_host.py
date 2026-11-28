@@ -113,6 +113,21 @@ def validate_dir(raw: str) -> Path:
     return p
 
 
+def pick_folder(initial: str) -> str | None:
+    """Windows 폴더 선택 창을 띄운다. 취소하면 None"""
+    import tkinter
+    from tkinter import filedialog
+
+    root = tkinter.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)  # 크롬 뒤에 숨지 않게
+    try:
+        chosen = filedialog.askdirectory(parent=root, initialdir=initial if Path(initial).is_dir() else None, title="Clipnote 모델 저장 폴더 선택", mustexist=False)
+    finally:
+        root.destroy()
+    return str(Path(chosen)) if chosen else None
+
+
 _cfg = load_config()
 whisper = WhisperEngine(models_dir=Path(_cfg.get("modelsDir") or DEFAULT_MODELS_DIR), on_status=status)
 cli = CliRunner()
@@ -148,6 +163,7 @@ def handle(msg: dict) -> dict:
             timeout=float(msg.get("timeoutSec", 300)),
             job_id=str(msg["id"]),
             on_status=status,
+            model=msg.get("model"),
         )
     if t == "models.info":
         return whisper.models_info()
@@ -161,6 +177,8 @@ def handle(msg: dict) -> dict:
         save_config(cfg)
         status(f"모델 폴더를 바꿨습니다: {new_dir}")
         return whisper.models_info()
+    if t == "models.pickDir":
+        return {"dir": pick_folder(msg.get("initial") or str(whisper.models_dir))}
     if t == "models.delete":
         whisper.delete_models(msg.get("folder"))
         return whisper.models_info()

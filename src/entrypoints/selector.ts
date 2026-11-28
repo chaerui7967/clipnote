@@ -94,9 +94,12 @@ class Selector {
   private raf = 0;
   private ro: ResizeObserver | null = null;
   private lastSent = '';
+  private anchor: { el: Element; dx: number; dy: number } | null = null;
   private onUpBound = (e: MouseEvent) => this.onUp(e);
   private onKeyBound = (e: KeyboardEvent) => this.onKey(e);
   private getOptions: () => { tabAudio: boolean; language: Language } = () => ({ tabAudio: true, language: 'ko' });
+  private wantScrollLock: () => boolean = () => true;
+  private scrollLock: { saved: Map<Element, { x: number; y: number }>; off: () => void } | null = null;
 
   constructor() {
     this.root = this.host.attachShadow({ mode: 'closed' });
@@ -274,12 +277,14 @@ class Selector {
       this.mode = 'rect';
       this.target = null;
       this.rect = r;
+      this.anchor = this.findAnchor(r);
       this.confirm();
       return;
     }
     const el = this.findCandidate(e.clientX, e.clientY);
     if (el) {
       this.mode = 'element';
+      this.anchor = null;
       this.target = el;
       this.rect = el.getBoundingClientRect();
       this.confirm();
@@ -306,7 +311,7 @@ class Selector {
     this.layer.className = 'layer';
     this.guide.style.display = 'none';
     const r = this.rect!;
-    this.showHl(r, this.mode === 'element' ? '선택됨 · 영상 요소 (스크롤해도 따라감)' : '선택됨 · 직접 지정한 영역', true);
+    this.showHl(r, this.mode === 'element' ? '선택됨 · 영상 요소 (스크롤해도 따라감)' : '선택됨 · 직접 지정한 영역 (스크롤해도 따라감)', true);
     this.bar.innerHTML = '';
     const size = document.createElement('span');
     size.className = 'size';
@@ -324,13 +329,16 @@ class Selector {
     const again = this.button('다시 선택', 'ghost', () => this.startSelecting());
     const cancel = this.button('취소', 'ghost', () => this.cancel());
     const start = this.button('녹화 시작', 'rec', () => void this.startRecording());
-    this.bar.append(size, audio, lang, again, cancel, start);
+    const lock = this.labelled('녹화 중 스크롤 잠금', Object.assign(document.createElement('input'), { type: 'checkbox', checked: true }));
+    lock.title = '녹화하는 동안 페이지가 움직이지 않게 합니다. 실수로 스크롤해도 영상이 계속 녹화됩니다.';
+    this.bar.append(size, audio, lock, lang, again, cancel, start);
     this.bar.style.display = 'flex';
     this.placeOutside(this.bar, r);
     this.getOptions = () => ({
       tabAudio: (audio.querySelector('input') as HTMLInputElement).checked,
       language: langSel.value as Language,
     });
+    this.wantScrollLock = () => (lock.querySelector('input') as HTMLInputElement).checked;
   }
 
   private labelled(text: string, input: HTMLElement): HTMLLabelElement {
@@ -369,8 +377,35 @@ class Selector {
     void this.send({ target: 'bg', type: 'SELECT_CANCEL' });
   }
 
+  /**
+   * 드래그로 그린 영역이 스크롤을 따라가도록, 그 영역을 통째로 감싸는 가장 작은 요소에 붙인다.
+   * (영상이 iframe 안에 있으면 iframe이 잡힌다. 감싸는 요소가 없으면 페이지 전체에 붙는다.)
+   */
+  private findAnchor(r: DOMRect): { el: Element; dx: number; dy: number } | null {
+    this.layer.style.pointerEvents = 'none';
+    let el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    this.layer.style.pointerEvents = '';
+    while (el && el !== document.documentElement) {
+      const b = el.getBoundingClientRect();
+      const contains = b.left <= r.left + 1 && b.top <= r.top + 1 && b.right >= r.right - 1 && b.bottom >= r.bottom - 1;
+      // 화면에 고정된 요소(position: fixed)는 스크롤해도 안 움직이므로 그대로 써도 맞다
+      if (contains && el !== this.host) {
+        return { el, dx: r.left - b.left, dy: r.top - b.top };
+      }
+      el = el.parentElement;
+    }
+    const root = document.scrollingElement ?? document.documentElement;
+    const b = root.getBoundingClientRect();
+    return { el: root, dx: r.left - b.left, dy: r.top - b.top };
+  }
+
   private currentCrop(): CropRect {
     let r = this.rect!;
+    if (this.mode === 'rect' && this.anchor?.el.isConnected) {
+      const b = this.anchor.el.getBoundingClientRect();
+      r = new DOMRect(b.left + this.anchor.dx, b.top + this.anchor.dy, r.width, r.height);
+      this.rect = r;
+    }
     if (this.mode === 'element' && this.target) {
       const fs = document.fullscreenElement;
       r = fs && (fs === this.target || fs.contains(this.target)) ? new DOMRect(0, 0, window.innerWidth, window.innerHeight) : this.target.getBoundingClientRect();
@@ -423,10 +458,12 @@ class Selector {
     this.frame.style.display = 'block';
     this.track();
 
-    if (this.mode === 'element' && this.target) {
+    const watch = this.mode === 'element' ? this.target : this.anchor?.el;
+    if (watch) {
       this.ro = new ResizeObserver(() => this.schedule());
-      this.ro.observe(this.target);
+      this.ro.observe(watch);
     }
+    if (this.wantScrollLock()) this.lockScroll();
     window.addEventListener('scroll', this.schedule, true);
     window.addEventListener('resize', this.schedule);
     document.addEventListener('fullscreenchange', this.schedule);
@@ -496,7 +533,66 @@ class Selector {
     this.host.remove();
   }
 
+  /**
+   * 녹화하는 동안 페이지 스크롤을 막는다. 탭 캡처는 화면에 보이는 것만 찍으므로
+   * 스크롤되면 영상 대신 다른 내용이 녹화되기 때문이다.
+   * 휠·터치·키보드 스크롤은 막고, 스크롤바를 끌어서 움직인 경우는 원래 위치로 되돌린다.
+   */
+  private lockScroll(): void {
+    const saved = new Map<Element, { x: number; y: number }>();
+    const root = document.scrollingElement ?? document.documentElement;
+    const remember = (el: Element) => saved.set(el, { x: el.scrollLeft, y: el.scrollTop });
+    remember(root);
+    // 선택한 영역을 담고 있는 스크롤 영역들 (페이지 안의 스크롤 박스 포함)
+    for (let el: Element | null = this.target ?? this.anchor?.el ?? null; el; el = el.parentElement) {
+      if (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth) remember(el);
+    }
+    let warned = false;
+    const tell = () => {
+      if (warned) return;
+      warned = true;
+      this.showWarn('녹화 중에는 스크롤이 잠겨 있습니다. 정지하면 풀립니다.');
+    };
+    const block = (e: Event) => {
+      if (e.composedPath().includes(this.host)) return; // 녹화 버튼(HUD) 조작은 허용
+      e.preventDefault();
+      tell();
+    };
+    const KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const editable = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      if (!editable && KEYS.has(e.key)) {
+        e.preventDefault();
+        tell();
+      }
+    };
+    const onScroll = (e: Event) => {
+      const el = e.target === document ? root : (e.target as Element);
+      const pos = saved.get(el);
+      if (pos && (el.scrollTop !== pos.y || el.scrollLeft !== pos.x)) {
+        el.scrollTo({ left: pos.x, top: pos.y, behavior: 'instant' as ScrollBehavior });
+        tell();
+      }
+    };
+    window.addEventListener('wheel', block, { capture: true, passive: false });
+    window.addEventListener('touchmove', block, { capture: true, passive: false });
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('scroll', onScroll, true);
+    this.scrollLock = {
+      saved,
+      off: () => {
+        window.removeEventListener('wheel', block, true);
+        window.removeEventListener('touchmove', block, true);
+        window.removeEventListener('keydown', onKey, true);
+        document.removeEventListener('scroll', onScroll, true);
+      },
+    };
+  }
+
   private teardown(): void {
+    this.scrollLock?.off();
+    this.scrollLock = null;
     this.phase = 'idle';
     this.drag = null;
     this.ro?.disconnect();

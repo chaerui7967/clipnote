@@ -35,3 +35,9 @@ h2 { font-size: 15px; margin: 0 0 2px; }
 .row-inline input[type="text"] { flex: 1; }
 .models { display: grid; gap: 4px; margin-top: 6px; }
 .model-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; font-size: 13px; color: var(--text); }
+
+.radio { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.radio > input { margin-top: 4px; }
+.radio > span { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.radio .row-inline input[type="text"] { max-width: 320px; }
+.detail .radio + .radio { border-top: 1px solid var(--border); padding-top: 12px; }

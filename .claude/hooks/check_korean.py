@@ -49,6 +49,8 @@ def mostly_english(text: str) -> bool:
 
 
 def main() -> None:
+    # Windows 기본 인코딩(cp949) 때문에 훅 메시지가 깨지지 않게 UTF-8로 내보낸다
+    sys.stdout.reconfigure(encoding="utf-8")
     data = json.load(sys.stdin)
     if data.get("stop_hook_active"):
         return  # 이미 한 번 막았으면 무한 반복하지 않는다

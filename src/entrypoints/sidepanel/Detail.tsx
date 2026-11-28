@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { db, deleteRecording, getSegments } from '@/core/db';
-import { clock, safeFilename, toMarkdown, toSrt, toVtt } from '@/core/format';
+import { clock, toMarkdown, toSrt, toVtt } from '@/core/format';
+import { saveExport } from '@/core/save';
 import { deleteVideo, readVideo } from '@/core/opfs';
 import { loadKeys, loadSettings } from '@/core/settings';
 import { createSummary } from '@/core/summarize';
@@ -28,7 +29,7 @@ export function Detail({ id, onBack }: { id: string; onBack: () => void }) {
 
   const say = (m: string) => {
     setToast(m);
-    setTimeout(() => setToast(undefined), 2000);
+    setTimeout(() => setToast(undefined), 4000);
   };
 
   const seek = (ms: number) => {
@@ -42,12 +43,11 @@ export function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   };
 
   const download = async (blob: Blob, ext: string) => {
-    const url = URL.createObjectURL(blob);
     try {
-      await chrome.downloads.download({ url, filename: `Clipnote/${safeFilename(noteRow?.note.title || rec.title)}.${ext}`, saveAs: false });
-      say(`.${ext} 파일을 저장했어요`);
-    } finally {
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      const where = await saveExport(blob, noteRow?.note.title || rec.title, ext, (await loadSettings()).save);
+      say(`저장했어요: ${where}`);
+    } catch (e) {
+      say(`저장 실패: ${(e as Error).message}`);
     }
   };
 

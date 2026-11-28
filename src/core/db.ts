@@ -14,10 +14,16 @@ export interface NoteRow {
   createdAt: number;
 }
 
+export interface KvRow {
+  key: string;
+  value: unknown;
+}
+
 export const db = new Dexie('clipnote') as Dexie & {
   recordings: EntityTable<Recording, 'id'>;
   segments: EntityTable<SegmentRow, 'id'>;
   notes: EntityTable<NoteRow, 'recordingId'>;
+  kv: EntityTable<KvRow, 'key'>;
 };
 
 db.version(1).stores({
@@ -25,6 +31,8 @@ db.version(1).stores({
   segments: '++id, recordingId, [recordingId+startMs]',
   notes: 'recordingId',
 });
+// v2: 저장 폴더 핸들 같은 작은 값 보관 (폴더 핸들은 chrome.storage에 못 넣어서 IndexedDB에 둔다)
+db.version(2).stores({ kv: 'key' });
 
 export async function getSegments(recordingId: string): Promise<SegmentRow[]> {
   return db.segments

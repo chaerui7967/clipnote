@@ -36,11 +36,18 @@ export interface Settings {
     template: SummaryTemplate;
     customPrompt: string;
     cli: 'claude' | 'gemini' | 'codex';
+    /** CLI별 모델. 빈 문자열이면 CLI 기본값 */
+    cliModels: Record<'claude' | 'gemini' | 'codex', string>;
     cliTimeoutSec: number;
   };
   video: {
     maxHeight: 0 | 1080 | 720; // 0 = 원본
     bitsPerSecond: number;
+  };
+  save: {
+    /** downloads: 다운로드 폴더 안 하위 폴더 · ask: 매번 묻기 · folder: 내가 고른 폴더 */
+    mode: 'downloads' | 'ask' | 'folder';
+    subfolder: string;
   };
 }
 
@@ -59,9 +66,11 @@ export const DEFAULT_SETTINGS: Settings = {
     template: 'lecture',
     customPrompt: '',
     cli: 'claude',
+    cliModels: { claude: '', gemini: '', codex: '' },
     cliTimeoutSec: 300,
   },
   video: { maxHeight: 0, bitsPerSecond: 6_000_000 },
+  save: { mode: 'downloads', subfolder: 'Clipnote' },
 };
 
 const SETTINGS_KEY = 'settings';
@@ -71,8 +80,13 @@ export async function loadSettings(): Promise<Settings> {
   const raw = (await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY] as Partial<Settings> | undefined;
   return {
     stt: { ...DEFAULT_SETTINGS.stt, ...raw?.stt },
-    summary: { ...DEFAULT_SETTINGS.summary, ...raw?.summary },
+    summary: {
+      ...DEFAULT_SETTINGS.summary,
+      ...raw?.summary,
+      cliModels: { ...DEFAULT_SETTINGS.summary.cliModels, ...raw?.summary?.cliModels },
+    },
     video: { ...DEFAULT_SETTINGS.video, ...raw?.video },
+    save: { ...DEFAULT_SETTINGS.save, ...raw?.save },
   };
 }
 
