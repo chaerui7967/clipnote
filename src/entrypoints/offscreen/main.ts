@@ -4,7 +4,7 @@ import { outputSize, toFrameRect } from '@/core/crop';
 import { db, getSegments } from '@/core/db';
 import { broadcast, type Msg } from '@/core/messages';
 import { openVideoWriter, readVideo, replaceVideo } from '@/core/opfs';
-import { loadKeys, loadSettings, type Settings } from '@/core/settings';
+import type { ApiKeys, Settings } from '@/core/settings';
 import { createStt, SttUnavailableError } from '@/core/stt';
 import { SttQueue } from '@/core/stt/queue';
 import { createSummary, SummaryUnavailableError } from '@/core/summarize';
@@ -36,8 +36,14 @@ async function handle(msg: Extract<Msg, { target: 'offscreen' }>): Promise<unkno
     case 'OFF_START':
       if (!stream) throw new Error('캡처 스트림이 없습니다. 다시 시도해 주세요.');
       if (recorder) throw new Error('이미 녹화 중입니다.');
-      recorder = new Recorder(msg.recordingId, msg.rect, msg.options, msg.meta);
-      await recorder.start();
+      recorder = new Recorder(msg.recordingId, msg.rect, msg.options, msg.meta, msg.settings, msg.keys);
+      try {
+        await recorder.start();
+      } catch (e) {
+        recorder.abort();
+        recorder = null;
+        throw e;
+      }
       return { ok: true };
     case 'OFF_CONTROL':
       if (!recorder) return { ok: false, error: '녹화 중이 아닙니다.' };
@@ -52,6 +58,15 @@ async function handle(msg: Extract<Msg, { target: 'offscreen' }>): Promise<unkno
 }
 
 /** 탭 스트림을 미리 열어 둔다. 캡처 중에는 탭 소리가 꺼지므로 바로 스피커로 다시 내보낸다. */
+function mb(n: number): string {
+  return `${(n / 1048576).toFixed(0)}MB`;
+}
+
+function log(line: string): void {
+  console.log('[Clipnote offscreen]', line);
+  broadcast({ target: 'broadcast', type: 'LOG', line: `[녹화] ${line}` });
+}
+
 async function acquire(streamId: string): Promise<void> {
   releaseCapture();
   const constraint = (maxFrameRate?: number): ChromeTabMediaConstraints => ({
@@ -62,6 +77,9 @@ async function acquire(streamId: string): Promise<void> {
     video: constraint(30),
   } as unknown as MediaStreamConstraints);
   audioCtx = new AudioContext();
+  // 자동 재생 정책 때문에 멈춘 상태로 만들어질 수 있다. 멈춰 있으면 탭 소리도 안 들리고 받아쓰기도 안 된다.
+  if (audioCtx.state !== 'running') await audioCtx.resume().catch(() => {});
+  log(`오디오: ${stream.getAudioTracks().length ? '탭 소리 있음' : '탭 소리 트랙 없음'}, 처리 상태 ${audioCtx.state}`);
   tabSource = audioCtx.createMediaStreamSource(stream);
   tabSource.connect(audioCtx.destination);
   stream.getVideoTracks()[0]?.addEventListener('ended', () => {
@@ -80,6 +98,9 @@ function releaseCapture(): void {
   audioCtx = null;
 }
 
+/** 녹화 영역 가장자리를 이만큼(CSS px) 안쪽으로 잘라 테두리나 주변이 섞이지 않게 한다 */
+const CROP_INSET_CSS = 2;
+
 function pickMime(withAudio: boolean): string {
   const candidates = withAudio
     ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
@@ -88,13 +109,12 @@ function pickMime(withAudio: boolean): string {
 }
 
 class Recorder {
-  private settings!: Settings;
   private canvas!: OffscreenCanvas;
   private ctx2d!: OffscreenCanvasRenderingContext2D;
-  private generator!: MediaStreamTrackGenerator<VideoFrame>;
+  private generator?: MediaStreamTrackGenerator<VideoFrame>;
   private pipeAbort = new AbortController();
   private mr!: MediaRecorder;
-  private writer!: FileSystemWritableFileStream;
+  private writer?: FileSystemWritableFileStream;
   private writeChain: Promise<void> = Promise.resolve();
   private bytes = 0;
 
@@ -111,6 +131,7 @@ class Recorder {
   private chunker: Chunker | null = null;
   private queue: SttQueue | null = null;
   private sttLabel = '없음';
+  private provider: { dispose?: () => void; maxChunkSec?: number } | null = null;
   private warnings: string[] = [];
 
   constructor(
@@ -118,7 +139,22 @@ class Recorder {
     private crop: CropRect,
     private readonly options: RecordOptions,
     private readonly meta: { title: string; url: string },
+    private readonly settings: Settings,
+    private readonly keys: ApiKeys,
   ) {}
+
+  /** 시작 도중 실패했을 때 열어 둔 것들을 닫는다 */
+  abort(): void {
+    clearInterval(this.tick);
+    this.pipeAbort.abort();
+    try {
+      this.generator?.stop();
+    } catch {
+      /* 없음 */
+    }
+    this.worklet?.disconnect();
+    void this.writer?.close().catch(() => {});
+  }
 
   updateCrop(rect: CropRect): void {
     if (this.crop.visible && !rect.visible) {
@@ -134,15 +170,19 @@ class Recorder {
   }
 
   async start(): Promise<void> {
-    this.settings = await loadSettings();
-    const keys = await loadKeys();
+    const step = (t: string) => log(t);
+    step('녹화 시작: 영상 트랙 확인');
     const s = stream!;
     const track = s.getVideoTracks()[0];
     if (!track) throw new Error('탭 영상 트랙이 없습니다.');
     const ts = track.getSettings();
-    const px = toFrameRect(this.crop, ts.width ?? 1920, ts.height ?? 1080);
+    const px = toFrameRect(this.crop, ts.width ?? 1920, ts.height ?? 1080, CROP_INSET_CSS);
     if (!px) throw new Error('선택한 영역이 너무 작습니다.');
     const out = outputSize(px, this.settings.video.maxHeight);
+    step(`캡처 ${ts.width}×${ts.height} → 영역 ${px.width}×${px.height} → 출력 ${out.width}×${out.height}`);
+    if (typeof MediaStreamTrackProcessor === 'undefined' || typeof MediaStreamTrackGenerator === 'undefined') {
+      throw new Error('이 크롬 버전은 영상 잘라내기 기능(MediaStreamTrackProcessor)을 지원하지 않습니다.');
+    }
 
     // 1) 영상 잘라내기: 프레임이 들어올 때마다 고정 크기 캔버스에 선택 영역만 그린다.
     //    offscreen 문서에서는 requestAnimationFrame이 돌지 않으므로 프레임 스트림을 따라 처리한다.
@@ -164,15 +204,17 @@ class Recorder {
       mimeType: pickMime(this.options.tabAudio),
       videoBitsPerSecond: this.settings.video.bitsPerSecond,
     });
+    step(`인코더: ${this.mr.mimeType || '기본'}`);
     this.writer = await openVideoWriter(this.id);
+    step('저장 파일 열기 완료 (OPFS)');
     this.mr.ondataavailable = (e) => {
       if (!e.data.size) return;
       this.bytes += e.data.size;
-      this.writeChain = this.writeChain.then(() => this.writer.write(e.data));
+      this.writeChain = this.writeChain.then(() => this.writer?.write(e.data));
     };
 
     // 3) 받아쓰기
-    if (this.options.tabAudio) await this.setupStt(keys);
+    if (this.options.tabAudio) await this.setupStt(this.keys);
     else this.warn('탭 오디오를 끄고 녹화해 받아쓰기를 하지 않습니다.');
 
     const rec: Recording = {
@@ -192,18 +234,45 @@ class Recorder {
     await db.recordings.put(rec);
 
     this.mr.start(1000);
+    step(`녹화 중 · 받아쓰기: ${this.sttLabel}`);
     this.startedAt = performance.now();
     this.tick = setInterval(() => this.sendTick(), 500);
   }
 
-  private async setupStt(keys: Awaited<ReturnType<typeof loadKeys>>): Promise<void> {
+  private async setupStt(keys: ApiKeys): Promise<void> {
     try {
-      const provider = createStt(this.settings, keys);
+      let lastLogged = -1;
+      const provider = createStt(this.settings, keys, {
+        onProgress: (percent, loaded, total) => {
+          broadcast({ target: 'broadcast', type: 'MODEL_PROGRESS', percent, label: `음성 인식 모델 내려받는 중 (${mb(loaded)} / ${mb(total)})`, done: false });
+          if (percent >= lastLogged + 25 || percent === 100) {
+            lastLogged = percent;
+            log(`모델 내려받기 ${percent}% (${mb(loaded)} / ${mb(total)})`);
+          }
+        },
+        onStatus: (m) => log(m),
+      });
+      this.provider = provider;
       this.sttLabel = provider.label;
+      if (provider.prepare) {
+        const t0 = performance.now();
+        provider
+          .prepare()
+          .then((dev) => {
+            const sec = ((performance.now() - t0) / 1000).toFixed(1);
+            log(`음성 인식 모델 준비 완료 (${dev === 'webgpu' ? '그래픽카드' : 'CPU'}, ${sec}초)`);
+            broadcast({ target: 'broadcast', type: 'MODEL_PROGRESS', percent: 100, label: `음성 인식 준비 완료 (${dev === 'webgpu' ? '그래픽카드' : 'CPU'})`, done: true });
+          })
+          .catch((e: Error) => {
+            this.warn(e.message);
+            broadcast({ target: 'broadcast', type: 'WARN', code: 'STT_FAILED', message: e.message });
+          });
+      }
       this.queue = new SttQueue(
         provider,
         this.options.language,
         (segs) => {
+          log(`받아쓰기 ${segs.length}문장 도착`);
           void db.segments.bulkAdd(segs.map((x) => ({ ...x, recordingId: this.id })));
           broadcast({ target: 'broadcast', type: 'STT_SEGMENT', recordingId: this.id, segments: segs });
         },
@@ -214,6 +283,7 @@ class Recorder {
       );
     } catch (e) {
       if (!(e instanceof SttUnavailableError)) throw e;
+      log(`받아쓰기 꺼짐: ${e.message}`);
       this.warn(e.message);
       broadcast({ target: 'broadcast', type: 'WARN', code: 'NO_STT_KEY', message: e.message });
     }
@@ -227,7 +297,12 @@ class Recorder {
     this.analyser.fftSize = 512;
     tabSource!.connect(this.analyser);
     if (!this.queue) return;
-    this.chunker = new Chunker((c) => this.queue?.push(c));
+    const maxSec = this.provider?.maxChunkSec ?? 35;
+    this.chunker = new Chunker((c) => {
+      const sec = (c.samples.length / c.sampleRate).toFixed(1);
+      log(`받아쓰기 구간 보냄: ${Math.round(c.startMs / 1000)}초부터 ${sec}초 분량`);
+      this.queue?.push(c);
+    }, { maxSec, minSec: Math.max(10, maxSec - 10) });
     this.worklet = new AudioWorkletNode(ctx, 'pcm-downsampler');
     const mute = ctx.createGain();
     mute.gain.value = 0;
@@ -243,7 +318,7 @@ class Recorder {
       const vr = frame.visibleRect;
       const fw = vr?.width ?? frame.displayWidth;
       const fh = vr?.height ?? frame.displayHeight;
-      const px = this.crop.visible ? toFrameRect(this.crop, fw, fh) : null;
+      const px = this.crop.visible ? toFrameRect(this.crop, fw, fh, CROP_INSET_CSS) : null;
       if (px) {
         // 비율을 유지해 맞추고 남는 곳은 검게 (녹화 중 요소 크기가 바뀌는 경우)
         const W = this.canvas.width;
@@ -349,9 +424,9 @@ class Recorder {
         await stopped;
       }
       await this.writeChain;
-      await this.writer.close();
+      await this.writer?.close();
       this.pipeAbort.abort();
-      this.generator.stop();
+      this.generator?.stop();
       this.worklet?.disconnect();
       this.chunker?.flush();
       releaseCapture(); // 탭 소리를 원래대로 돌려준다
@@ -365,10 +440,18 @@ class Recorder {
 
       // 2) 남은 받아쓰기
       if (this.queue) {
-        this.progress('stt', false, `남은 구간 ${this.queue.pending}개`);
-        await this.queue.drain();
+        const q = this.queue;
+        const report = () => this.progress('stt', false, `남은 구간 ${q.pending}개`);
+        report();
+        const timer = setInterval(report, 2000);
+        try {
+          await q.drain();
+        } finally {
+          clearInterval(timer);
+        }
       }
       this.progress('stt', true);
+      this.provider?.dispose?.();
 
       // 3) 요약
       await this.summarize();
@@ -393,7 +476,7 @@ class Recorder {
     }
     let provider;
     try {
-      provider = createSummary(this.settings, await loadKeys());
+      provider = createSummary(this.settings, this.keys);
     } catch (e) {
       if (!(e instanceof SummaryUnavailableError)) throw e;
       this.warn(e.message);

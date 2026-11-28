@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo LANGUAGE RULE: Write every user-visible message in Korean only - progress notes between tool calls AND the final summary. Never switch to English. Keep replies short."
+          }
+        ]
+      }
+    ]
+  }
+}

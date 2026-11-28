@@ -19,3 +19,9 @@ interface ChromeTabMediaConstraints {
     maxFrameRate?: number;
   };
 }
+
+// Vite: 파일을 빌드 결과에 넣고 그 주소를 받는다
+declare module '*?url' {
+  const url: string;
+  export default url;
+}

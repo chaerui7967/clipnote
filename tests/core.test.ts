@@ -20,6 +20,19 @@ describe('toFrameRect', () => {
     expect(r.x + r.width).toBeLessThanOrEqual(1001);
     expect(r.height).toBe(180);
   });
+  it('캡처에 좌우 검은 여백(레터박스)이 있으면 그만큼 밀어서 계산한다', () => {
+    // 화면 1000×500(2:1)을 1920×1080(16:9)으로 캡처 → 배율 1.92, 위아래 여백 60px
+    const r = toFrameRect(crop({ x: 0, y: 0, width: 1000, height: 500 }), 1920, 1080)!;
+    expect(r.y).toBeGreaterThanOrEqual(60);
+    expect(r.y + r.height).toBeLessThanOrEqual(1020);
+    expect(r.x).toBeLessThanOrEqual(2);
+  });
+  it('가장자리를 안쪽으로 줄이면 바깥 테두리가 섞이지 않는다', () => {
+    const r = toFrameRect(crop({ x: 100, y: 100, width: 200, height: 100 }), 1000, 500, 2)!;
+    expect(r.x).toBeGreaterThanOrEqual(102);
+    expect(r.x + r.width).toBeLessThanOrEqual(298);
+    expect(r.y + r.height).toBeLessThanOrEqual(198);
+  });
   it('너무 작거나 화면 밖이면 null', () => {
     expect(toFrameRect(crop({ x: 2000 }), 1000, 500)).toBeNull();
     expect(toFrameRect(crop({ width: 4, height: 4 }), 1000, 500)).toBeNull();

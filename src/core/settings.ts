@@ -2,6 +2,13 @@ import type { Language } from './types';
 
 export type SttEngine = 'cloud' | 'browser' | 'host';
 export type SttCloudModel = 'whisper-1' | 'gpt-4o-mini-transcribe' | 'gpt-4o-transcribe';
+export type BrowserWhisperModel = 'base' | 'small' | 'large-v3-turbo';
+
+export const BROWSER_MODELS: Record<BrowserWhisperModel, { label: string; size: string; note: string }> = {
+  base: { label: 'base', size: '약 150MB', note: '빠름, 한국어 정확도 낮음' },
+  small: { label: 'small', size: '약 500MB', note: '속도와 정확도 균형 (추천)' },
+  'large-v3-turbo': { label: 'large-v3-turbo', size: '약 1.3GB', note: '가장 정확, 그래픽카드 필요' },
+};
 export type SummaryEngine = 'cloud' | 'cli';
 export type SummaryTemplate = 'lecture' | 'meeting' | 'brief' | 'custom';
 export type Effort = 'low' | 'medium' | 'high';
@@ -10,6 +17,7 @@ export interface Settings {
   stt: {
     engine: SttEngine;
     cloudModel: SttCloudModel;
+    browserModel: BrowserWhisperModel;
     language: Language;
   };
   summary: {
@@ -32,7 +40,8 @@ export interface ApiKeys {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  stt: { engine: 'cloud', cloudModel: 'whisper-1', language: 'ko' },
+  // 기본은 무료인 브라우저 로컬 Whisper
+  stt: { engine: 'browser', cloudModel: 'whisper-1', browserModel: 'small', language: 'ko' },
   summary: {
     engine: 'cloud',
     model: 'claude-opus-5-5',

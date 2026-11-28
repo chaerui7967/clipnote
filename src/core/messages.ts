@@ -1,3 +1,4 @@
+import type { ApiKeys, Settings } from './settings';
 import type { CropRect, FinalizeStep, RecordOptions, Segment, SelectMode, SessionState } from './types';
 
 /**
@@ -25,6 +26,9 @@ export type Msg =
       rect: CropRect;
       options: RecordOptions;
       meta: { title: string; url: string };
+      /** offscreen 문서는 chrome.storage를 쓸 수 없으므로 배경이 읽어서 넘긴다 */
+      settings: Settings;
+      keys: ApiKeys;
     }
   | { target: 'offscreen'; type: 'OFF_CONTROL'; action: 'pause' | 'resume' | 'stop' }
   // offscreen → 배경·사이드 패널 (방송)
@@ -34,6 +38,8 @@ export type Msg =
   | { target: 'broadcast'; type: 'SESSION_DONE'; recordingId: string }
   | { target: 'broadcast'; type: 'SESSION_ERROR'; code: string; message: string; recordingId?: string }
   | { target: 'broadcast'; type: 'WARN'; code: 'BLACK_FRAME' | 'STT_FAILED' | 'NO_STT_KEY' | 'NO_SUMMARY_KEY' | 'OFFSCREEN_RECT'; message: string }
+  | { target: 'broadcast'; type: 'LOG'; line: string }
+  | { target: 'broadcast'; type: 'MODEL_PROGRESS'; percent: number; label: string; done: boolean }
   | { target: 'broadcast'; type: 'SESSION_STATE'; state: SessionState; recordingId?: string };
 
 /** 배경 → 콘텐츠 스크립트 */

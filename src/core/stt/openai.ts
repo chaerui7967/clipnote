@@ -42,11 +42,18 @@ export class OpenAiStt implements SttProvider {
     if (opts.language !== 'auto') form.append('language', opts.language);
     if (opts.prompt) form.append('prompt', opts.prompt.slice(-200));
 
-    const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${this.apiKey}` },
-      body: form,
-    });
+    let res: Response;
+    try {
+      res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.apiKey}` },
+        body: form,
+      });
+    } catch (e) {
+      throw new Error(
+        `OpenAI에 연결하지 못했습니다. 설정에서 키를 저장할 때 나온 권한 요청을 허용했는지, 인터넷 연결을 확인해 주세요. (${(e as Error).message})`,
+      );
+    }
     if (!res.ok) {
       let detail = res.statusText;
       try {

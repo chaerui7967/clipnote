@@ -29,7 +29,7 @@ export class SttQueue {
     private readonly language: Language,
     private readonly onSegments: (segs: Segment[]) => void,
     private readonly onError: (err: Error) => void,
-    private readonly concurrency = 2,
+    private readonly concurrency = provider.concurrency ?? 2,
   ) {}
 
   get pending(): number {

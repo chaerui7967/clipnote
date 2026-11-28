@@ -19,6 +19,10 @@ export default defineConfig({
     ],
     optional_host_permissions: ['https://api.openai.com/*', 'https://api.anthropic.com/*'],
     action: { default_title: 'Clipnote' },
+    // 브라우저 로컬 Whisper는 WebAssembly로 돈다. 외부 스크립트는 여전히 막혀 있다.
+    content_security_policy: {
+      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+    },
     side_panel: { default_path: 'sidepanel.html' },
     commands: {
       'start-select': {

@@ -14,18 +14,21 @@ const even = (n: number) => Math.max(0, Math.floor(n / 2) * 2);
  * devicePixelRatio 대신 실제 프레임 폭 / 뷰포트 폭으로 배율을 구해 확대·축소 상태에서도 맞게 한다.
  * VideoFrame visibleRect는 짝수 좌표가 안전하므로 짝수로 내리고, 프레임 밖으로 나가지 않게 자른다.
  */
-export function toFrameRect(rect: CropRect, frameWidth: number, frameHeight: number): PixelRect | null {
+export function toFrameRect(rect: CropRect, frameWidth: number, frameHeight: number, insetCss = 0): PixelRect | null {
   if (rect.viewportWidth <= 0 || rect.viewportHeight <= 0) return null;
-  const sx = frameWidth / rect.viewportWidth;
-  const sy = frameHeight / rect.viewportHeight;
+  // 캡처 크기와 화면 비율이 다르면 크롬이 위아래(또는 좌우)에 검은 여백을 넣는다. 그 여백을 빼고 계산한다.
+  const scale = Math.min(frameWidth / rect.viewportWidth, frameHeight / rect.viewportHeight);
+  const ox = (frameWidth - rect.viewportWidth * scale) / 2;
+  const oy = (frameHeight - rect.viewportHeight * scale) / 2;
 
-  const left = Math.max(0, rect.x * sx);
-  const top = Math.max(0, rect.y * sy);
-  const right = Math.min(frameWidth, (rect.x + rect.width) * sx);
-  const bottom = Math.min(frameHeight, (rect.y + rect.height) * sy);
+  const left = Math.max(0, ox + (rect.x + insetCss) * scale);
+  const top = Math.max(0, oy + (rect.y + insetCss) * scale);
+  const right = Math.min(frameWidth, ox + (rect.x + rect.width - insetCss) * scale);
+  const bottom = Math.min(frameHeight, oy + (rect.y + rect.height - insetCss) * scale);
 
-  const x = even(left);
-  const y = even(top);
+  // 안쪽으로 맞춘다 (바깥 픽셀이 섞이지 않게)
+  const x = even(Math.ceil(left) + 1);
+  const y = even(Math.ceil(top) + 1);
   const width = Math.min(even(right - x), even(frameWidth - x));
   const height = Math.min(even(bottom - y), even(frameHeight - y));
   if (width < 16 || height < 16) return null;

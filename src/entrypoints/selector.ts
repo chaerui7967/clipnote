@@ -7,10 +7,21 @@ import type { CropRect, Language, SelectMode } from '@/core/types';
  * 탭 캡처는 화면에 보이는 모든 것을 찍으므로, 녹화 중 테두리와 HUD는 선택 영역 바깥에 둔다.
  */
 export default defineUnlistedScript(() => {
-  const w = window as unknown as { __clipnote?: boolean };
-  if (w.__clipnote) return;
-  w.__clipnote = true;
-  new Selector();
+  // 같은 확장 버전이 이미 띄운 UI가 있으면 그대로 쓴다 (리스너가 살아 있음).
+  // 확장을 새로고침하기 전의 낡은 UI가 남아 있으면 지우고 새로 만든다 (낡은 쪽은 메시지를 못 받음).
+  const w = window as unknown as { __clipnote?: { id: string; dispose: () => void } };
+  const alive = (() => {
+    try {
+      return !!chrome.runtime?.id;
+    } catch {
+      return false;
+    }
+  })();
+  if (!alive) return;
+  if (w.__clipnote?.id === BUILD_ID) return;
+  w.__clipnote?.dispose();
+  const sel = new Selector();
+  w.__clipnote = { id: BUILD_ID, dispose: () => sel.dispose() };
 });
 
 const CSS = `
@@ -23,7 +34,10 @@ const CSS = `
 .hl.solid { border-color: #fff; }
 .tag { position: absolute; left: -2px; top: -24px; background: #4dabf7; color: #04111f; font: 700 11px/1 system-ui; padding: 5px 8px; border-radius: 4px; white-space: nowrap; }
 .hl.solid .tag { background: #fff; }
-.guide { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: rgba(15,20,28,.92); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 13px; white-space: nowrap; pointer-events: none; }
+.guide { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: rgba(15,20,28,.92); color: #fff; padding: 6px 6px 6px 16px; border-radius: 999px; font-size: 13px; white-space: nowrap; cursor: default; max-width: calc(100vw - 16px); }
+.guide span { overflow: hidden; text-overflow: ellipsis; }
+.guide button { border: 0; background: rgba(255,255,255,.16); color: #fff; border-radius: 999px; padding: 4px 12px; font-size: 12px; }
+.guide button:hover { background: #e03131; }
 .bar { position: fixed; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #fff; color: #1d2228; border: 1px solid #d5d9df; border-radius: 10px; padding: 8px 10px; box-shadow: 0 10px 30px rgba(20,30,50,.25); font-size: 12px; pointer-events: auto; cursor: default; max-width: calc(100vw - 16px); }
 .bar label { display: flex; align-items: center; gap: 5px; }
 .bar select { font-size: 12px; border: 1px solid #d5d9df; border-radius: 6px; padding: 3px 6px; background: #f4f5f7; color: inherit; }
@@ -53,6 +67,9 @@ button { font: inherit; cursor: pointer; }
 }
 `;
 
+/** 주입할 때마다 새로 정해지는 값. 확장을 새로고침하면 바뀐다 */
+const BUILD_ID = `${chrome.runtime.id}:${performance.timeOrigin}:${Math.random()}`;
+
 const MIN_W = 160;
 const MIN_H = 90;
 
@@ -77,6 +94,8 @@ class Selector {
   private raf = 0;
   private ro: ResizeObserver | null = null;
   private lastSent = '';
+  private onUpBound = (e: MouseEvent) => this.onUp(e);
+  private onKeyBound = (e: KeyboardEvent) => this.onKey(e);
   private getOptions: () => { tabAudio: boolean; language: Language } = () => ({ tabAudio: true, language: 'ko' });
 
   constructor() {
@@ -90,7 +109,14 @@ class Selector {
     this.tag.className = 'tag';
     this.hl.append(this.tag);
     this.guide = this.div('guide', this.layer);
-    this.guide.textContent = '영상에 마우스를 올려 클릭하거나, 드래그해서 영역을 지정하세요 · ESC 취소';
+    const guideText = document.createElement('span');
+    guideText.textContent = '영상을 클릭하거나 드래그해서 영역을 지정하세요';
+    // 아이콘을 누르면 키보드 포커스가 사이드 패널로 가서 ESC가 페이지에 안 올 수 있다. 눌러서 취소하는 버튼을 둔다.
+    const guideCancel = this.button('취소 (ESC)', '', () => this.cancel());
+    // 안내 위에서는 영역 선택이 시작되지 않게
+    this.guide.addEventListener('mousedown', (e) => e.stopPropagation());
+    this.guide.addEventListener('mousemove', (e) => e.stopPropagation());
+    this.guide.append(guideText, guideCancel);
     this.bar = this.div('bar', this.layer);
     this.frame = this.div('frame', this.layer);
     this.hud = this.div('hud', this.layer);
@@ -102,8 +128,8 @@ class Selector {
     chrome.runtime.onMessage.addListener((m: ContentMsg) => this.onMessage(m));
     this.layer.addEventListener('mousemove', (e) => this.onMove(e));
     this.layer.addEventListener('mousedown', (e) => this.onDown(e));
-    window.addEventListener('mouseup', (e) => this.onUp(e), true);
-    window.addEventListener('keydown', (e) => this.onKey(e), true);
+    window.addEventListener('mouseup', this.onUpBound, true);
+    window.addEventListener('keydown', this.onKeyBound, true);
   }
 
   private div(cls: string, parent?: HTMLElement): HTMLDivElement {
@@ -150,7 +176,8 @@ class Selector {
     this.mask.style.display = 'block';
     this.hl.style.display = 'none';
     this.hl.classList.remove('solid');
-    this.guide.style.display = 'block';
+    this.guide.style.display = 'flex';
+    window.focus(); // 가능하면 키보드 포커스를 페이지로 가져와 ESC가 바로 먹게 한다
     this.bar.style.display = 'none';
     this.frame.style.display = 'none';
     this.hud.style.display = 'none';
@@ -421,12 +448,13 @@ class Selector {
     // 테두리는 영역 바깥 4px에 그린다
     Object.assign(this.frame.style, {
       display: crop.visible && !fs ? 'block' : 'none',
-      left: `${r.left - 5}px`,
-      top: `${r.top - 5}px`,
-      width: `${r.width + 10}px`,
-      height: `${r.height + 10}px`,
+      // 영역에서 8px 떨어진 바깥에 그린다 (녹화 영상에 섞이지 않게)
+      left: `${r.left - 11}px`,
+      top: `${r.top - 11}px`,
+      width: `${r.width + 22}px`,
+      height: `${r.height + 22}px`,
     });
-    this.placeOutside(this.hud, { left: r.left, top: r.top - 4, width: r.width, height: r.height + 8 });
+    this.placeOutside(this.hud, { left: r.left, top: r.top - 12, width: r.width, height: r.height + 24 });
     const key = `${Math.round(crop.x)},${Math.round(crop.y)},${Math.round(crop.width)},${Math.round(crop.height)},${crop.viewportWidth},${crop.viewportHeight},${crop.visible}`;
     if (key !== this.lastSent) {
       this.lastSent = key;
@@ -458,6 +486,14 @@ class Selector {
     const r = this.rect ?? new DOMRect(16, 16, 0, 0);
     this.placeOutside(this.warnBox, { left: r.left, top: r.top - 60, width: r.width, height: 0 }, 8);
     setTimeout(() => (this.warnBox.style.display = 'none'), 6000);
+  }
+
+  /** 낡은 인스턴스 정리: 화면과 리스너를 모두 없앤다 */
+  dispose(): void {
+    this.teardown();
+    window.removeEventListener('mouseup', this.onUpBound, true);
+    window.removeEventListener('keydown', this.onKeyBound, true);
+    this.host.remove();
   }
 
   private teardown(): void {

@@ -1,11 +1,11 @@
 body { background: var(--surface); }
-.panel { display: flex; flex-direction: column; min-height: 100vh; }
+.panel { display: flex; flex-direction: column; min-height: 100vh; overflow-x: hidden; }
 header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); z-index: 2; }
 header nav { margin-left: auto; display: flex; gap: 4px; }
 .banner { margin: 10px 12px 0; }
 .empty { color: var(--muted); text-align: center; padding: 40px 16px; }
 
-.live { padding: 12px; display: grid; gap: 10px; }
+.live { padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .controls .time { font-size: 18px; font-weight: 700; }
 .controls .btn:first-of-type { margin-left: auto; }
@@ -14,6 +14,9 @@ header nav { margin-left: auto; display: flex; gap: 4px; }
 .line .ts { color: var(--accent); font-size: 12px; flex: none; border: 0; background: none; padding: 1px 0 0; text-align: left; }
 button.ts:hover { text-decoration: underline; }
 .pending { font-style: italic; }
+.debug { margin: 0 12px; font-size: 12px; }
+.debug summary { cursor: pointer; color: var(--muted); }
+.debug pre { white-space: pre-wrap; word-break: break-all; background: var(--surface-2); border-radius: 6px; padding: 8px; font-size: 11px; max-height: 280px; overflow: auto; }
 
 .steps { list-style: none; margin: 0; padding: 0; }
 .steps li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); }
@@ -21,14 +24,19 @@ button.ts:hover { text-decoration: underline; }
 .steps li.run .ic { border-color: var(--accent); border-top-color: transparent; animation: spin .8s linear infinite; }
 .steps li.ok .ic { border-color: var(--ok); background: var(--ok); color: #fff; }
 
-.library { padding: 12px; display: grid; gap: 6px; }
-.row { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; border: 0; background: none; padding: 6px; border-radius: 8px; }
+.library { padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.libbar { display: flex; align-items: center; justify-content: space-between; }
+.row { display: flex; align-items: center; border-radius: 8px; min-width: 0; }
 .row:hover { background: var(--surface-2); }
+.row .open { display: flex; gap: 10px; align-items: center; flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 6px; }
+.row .del { flex: none; border: 0; background: none; color: var(--muted); padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+.row .del:hover:not(:disabled) { color: var(--rec); background: var(--rec-soft); }
 .row .meta { min-width: 0; }
+.row .meta { min-width: 0; flex: 1; }
 .row .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.detail { padding: 12px; display: grid; gap: 8px; padding-bottom: 80px; }
-.detail h2 { margin: 0; font-size: 16px; }
+.detail { padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-bottom: 80px; }
+.detail h2 { margin: 0; font-size: 16px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-top: 4px; }
 .tabs button { border: 0; background: none; padding: 8px 10px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 700; }
@@ -42,3 +50,7 @@ button.ts:hover { text-decoration: underline; }
 .player { width: 100%; border-radius: 8px; background: #000; }
 .export { display: flex; flex-wrap: wrap; gap: 6px; position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px; background: var(--surface); border-top: 1px solid var(--border); }
 .toast { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); background: #1d2228; color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 10; max-width: 90vw; }
+
+.model { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; }
+.bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }

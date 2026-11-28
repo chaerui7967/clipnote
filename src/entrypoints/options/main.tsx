@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { WhisperClient } from '@/core/stt/browser-whisper';
 import {
   type ApiKeys,
+  BROWSER_MODELS,
+  type BrowserWhisperModel,
   DEFAULT_SETTINGS,
   loadKeys,
   loadSettings,
@@ -25,7 +28,7 @@ interface EngineCard<T extends string> {
 
 const STT_CARDS: EngineCard<Settings['stt']['engine']>[] = [
   { id: 'cloud', name: '클라우드 API', where: '회사 서버에서 처리', desc: '소리를 OpenAI 서버로 보내고 받아 적은 결과를 돌려받습니다.', tags: [['API 키 필요'], ['쓴 만큼 과금'], ['빠르고 정확', 'good'], ['소리가 외부로 나감', 'warn']], ready: true },
-  { id: 'browser', name: '브라우저 로컬 Whisper', where: '내 PC · 크롬 안', desc: '무료 음성 인식 모델 Whisper를 확장 안에서 직접 돌립니다.', tags: [['무료', 'good'], ['설치 없음', 'good'], ['준비 중']], ready: false },
+  { id: 'browser', name: '브라우저 로컬 Whisper', where: '내 PC · 크롬 안', desc: '무료 음성 인식 모델 Whisper를 확장 안에서 직접 돌립니다.', tags: [['무료', 'good'], ['설치 없음', 'good'], ['소리가 밖으로 안 나감', 'good'], ['처음에 모델 다운로드']], ready: true },
   { id: 'host', name: '로컬 Host Whisper', where: '내 PC · 크롬 밖', desc: '같은 Whisper를 Clipnote Host가 그래픽카드로 돌립니다.', tags: [['무료', 'good'], ['Host 설치 필요'], ['준비 중']], ready: false },
 ];
 
@@ -48,6 +51,77 @@ function Cards<T extends string>({ cards, value, onPick }: { cards: EngineCard<T
           <span className="tags">{c.tags.map(([t, k]) => <span key={t} className={k ?? ''}>{t}</span>)}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+function LanguageSelect({ value, onChange }: { value: Settings['stt']['language']; onChange: (v: Settings['stt']['language']) => void }) {
+  return (
+    <label className="field">
+      <span>기본 언어</span>
+      <select value={value} onChange={(e) => onChange(e.target.value as Settings['stt']['language'])}>
+        <option value="ko">한국어</option>
+        <option value="en">English</option>
+        <option value="ja">日本語</option>
+        <option value="auto">자동 감지</option>
+      </select>
+    </label>
+  );
+}
+
+/** 모델 고르기 + 미리 내려받기. 받은 모델은 브라우저 캐시에 남아 녹화할 때 바로 쓴다. */
+function BrowserWhisperDetail({ model, onModel, language, onLanguage }: {
+  model: BrowserWhisperModel;
+  onModel: (m: BrowserWhisperModel) => void;
+  language: Settings['stt']['language'];
+  onLanguage: (l: Settings['stt']['language']) => void;
+}) {
+  const [state, setState] = useState<{ busy: boolean; percent?: number; text?: string; error?: string }>({ busy: false });
+  const gpu = 'gpu' in navigator;
+
+  const download = async () => {
+    setState({ busy: true, percent: 0, text: '준비 중…' });
+    const client = new WhisperClient(model, {
+      onProgress: (percent, loaded, total) =>
+        setState((s) => ({ ...s, percent, text: `${(loaded / 1048576).toFixed(0)}MB / ${(total / 1048576).toFixed(0)}MB` })),
+      onStatus: (m) => setState((s) => ({ ...s, text: m })),
+    });
+    try {
+      const t0 = performance.now();
+      const device = await client.load();
+      const sec = ((performance.now() - t0) / 1000).toFixed(1);
+      setState({ busy: false, percent: 100, text: `준비 완료 · ${device === 'webgpu' ? '그래픽카드(WebGPU)' : 'CPU(WASM)'}로 실행 · ${sec}초` });
+    } catch (e) {
+      setState({ busy: false, error: (e as Error).message });
+    } finally {
+      client.dispose();
+    }
+  };
+
+  return (
+    <div className="detail">
+      <label className="field">
+        <span>모델</span>
+        <select value={model} onChange={(e) => onModel(e.target.value as BrowserWhisperModel)}>
+          {(Object.keys(BROWSER_MODELS) as BrowserWhisperModel[]).map((k) => (
+            <option key={k} value={k}>{BROWSER_MODELS[k].label} · {BROWSER_MODELS[k].size} · {BROWSER_MODELS[k].note}</option>
+          ))}
+        </select>
+      </label>
+      <LanguageSelect value={language} onChange={onLanguage} />
+      <div className="field wide">
+        <span>모델 미리 받기 (처음 한 번)</span>
+        <div className="row-inline">
+          <button className="btn" disabled={state.busy} onClick={download}>{state.busy ? '받는 중…' : '⬇ 지금 받기'}</button>
+          {state.percent !== undefined && <div className="bar"><i style={{ width: `${state.percent}%` }} /></div>}
+        </div>
+        {state.text && <span>{state.text}</span>}
+        {state.error && <div className="error">{state.error}</div>}
+        <span>
+          미리 받지 않아도 첫 녹화 때 자동으로 받습니다. 그래픽카드 가속(WebGPU): {gpu ? '사용 가능' : '사용 불가 · CPU로 실행 (느림)'}.
+          받은 모델은 브라우저에 저장되고, 소리는 밖으로 나가지 않습니다.
+        </span>
+      </div>
     </div>
   );
 }
@@ -93,6 +167,9 @@ function Options() {
         <h2>받아쓰기 (STT)</h2>
         <p className="muted small">녹화한 소리를 글자로 바꾸는 엔진입니다.</p>
         <Cards cards={STT_CARDS} value={s.stt.engine} onPick={(engine) => set('stt', { engine })} />
+        {s.stt.engine === 'browser' ? (
+          <BrowserWhisperDetail model={s.stt.browserModel} onModel={(browserModel) => set('stt', { browserModel })} language={s.stt.language} onLanguage={(language) => set('stt', { language })} />
+        ) : (
         <div className="detail">
           <label className="field">
             <span>모델</span>
@@ -116,6 +193,7 @@ function Options() {
             </select>
           </label>
         </div>
+        )}
       </section>
 
       <section>
