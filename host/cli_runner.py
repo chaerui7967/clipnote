@@ -21,6 +21,9 @@ from typing import Callable
 
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 GEMINI_INSTRUCTION = "Follow the instructions in the input exactly. Reply with a single JSON object only."
+# agy(Antigravity CLI)는 stdin을 읽지 않는다. 짧으면 프롬프트를 인자로, 길면(명령 길이 제한) 작업 폴더의 파일로 넘긴다.
+AGY_FILE_INSTRUCTION = "Read input.md in the current directory and do exactly what it says. Reply with only the JSON object it asks for. Do not create or edit files."
+AGY_DIRECT_MAX = 20000
 
 
 def fresh_env() -> dict:
@@ -46,6 +49,7 @@ def fresh_env() -> dict:
             os.path.join(os.environ.get("APPDATA", ""), "npm"),
             os.path.join(home, ".local", "bin"),
             os.path.join(os.environ.get("LOCALAPPDATA", ""), "pnpm"),
+            os.path.join(os.environ.get("LOCALAPPDATA", ""), "agy", "bin"),
             os.path.join(home, "scoop", "shims"),
             os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "nodejs"),
         ]
@@ -130,7 +134,7 @@ class CliRunner:
             return self._cache
         found = []
         self._env = fresh_env()
-        for name in ("claude", "gemini", "codex"):
+        for name in ("claude", "agy", "gemini", "codex"):
             path = shutil.which(name, path=self._env["PATH"])
             if not path:
                 continue
@@ -146,8 +150,16 @@ class CliRunner:
         self._cache = found
         return found
 
-    def _command(self, name: str, path: str, schema: dict | None, out_file: str, model: str | None) -> list[str] | str:
+    def _command(self, name: str, path: str, schema: dict | None, out_file: str, model: str | None, prompt: str = "") -> list[str] | str:
         m = ["--model", model] if model else []
+        if name == "agy":
+            args = ["--output-format", "json", "--sandbox", "--disable-slash-commands", *m]
+            # 프롬프트를 인자로 넣는 건 cmd.exe를 거치지 않는 .exe일 때만 (따옴표·특수문자 해석 위험이 없게)
+            if path.lower().endswith(".exe") and len(prompt) <= AGY_DIRECT_MAX:
+                return [path, *args, "-p", prompt]
+            with open(os.path.join(os.path.dirname(out_file), "input.md"), "w", encoding="utf-8") as f:
+                f.write(prompt)
+            return _wrap(path, [*args, "-p", AGY_FILE_INSTRUCTION])
         if name == "claude":
             args = ["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands", *m]
             if schema:
@@ -170,7 +182,7 @@ class CliRunner:
         try:
             on_status(f"{name}로 요약 중… (모델: {model or 'CLI 기본값'})")
             p = subprocess.Popen(
-                self._command(name, cli["path"], schema, out_file, model),
+                self._command(name, cli["path"], schema, out_file, model, prompt),
                 cwd=work,
                 env=self._env,
                 stdin=subprocess.PIPE,
@@ -181,7 +193,7 @@ class CliRunner:
             with self._lock:
                 self._procs[job_id] = p
             try:
-                out, err = p.communicate(prompt.encode("utf-8"), timeout=timeout)
+                out, err = p.communicate(b"" if name == "agy" else prompt.encode("utf-8"), timeout=timeout)
             except subprocess.TimeoutExpired:
                 _kill_tree(p)
                 raise RuntimeError(f"{name} 요약이 {int(timeout)}초 안에 끝나지 않아 중단했습니다.")
@@ -204,6 +216,11 @@ class CliRunner:
                 used = max(usage, key=lambda k: (usage[k] or {}).get("outputTokens", 0), default=None) or model
                 return {"data": data, "raw": None if data is not None else res.get("result"), "seconds": secs, "model": used}
             text = stdout
+            if name == "agy":
+                res = json.loads(stdout)
+                if res.get("status") != "SUCCESS":
+                    raise RuntimeError(f"agy 오류: {res.get('status')} {str(res.get('response', ''))[-300:]}")
+                text = str(res.get("response", ""))
             if name == "codex" and os.path.exists(out_file):
                 with open(out_file, encoding="utf-8", errors="replace") as f:
                     text = f.read()

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { hostCall, type HostHello, type HostModelsInfo } from '@/core/host';
+import { downloadBat, hostInstallerBat, hostUninstallerBat } from '@/core/host-installer';
 import { clearSaveFolder, getSaveFolder, pickSaveFolder } from '@/core/save';
 import { WhisperClient } from '@/core/stt/browser-whisper';
 import {
@@ -37,22 +38,25 @@ const STT_CARDS: EngineCard<Settings['stt']['engine']>[] = [
   { id: 'host', name: '로컬 Host Whisper', where: '내 PC · 크롬 밖', desc: '같은 Whisper를 Clipnote Host가 그래픽카드로 돌립니다. 가장 빠르고 정확합니다.', tags: [['무료', 'good'], ['가장 빠름', 'good'], ['Host 설치 필요']], ready: false },
 ];
 
-type SumId = 'cloud' | 'claude' | 'gemini' | 'codex';
-const CLI_COMPANY = { claude: 'Anthropic', gemini: 'Google', codex: 'OpenAI' } as const;
+type SumId = 'cloud' | 'claude' | 'agy' | 'gemini' | 'codex';
+const CLI_COMPANY = { claude: 'Anthropic', agy: 'Google', gemini: 'Google', codex: 'OpenAI' } as const;
 /** 입력칸 제안 목록 (예시). Claude Code는 opus/sonnet/haiku 같은 별칭도 받는다 */
 const CLI_MODEL_SUGGEST = {
   claude: ['opus', 'sonnet', 'haiku', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
+  agy: ['gemini-3.8-flash-medium', 'gemini-4-neon-medium', 'gemini-4-carbon-medium', 'gemini-4-argon-medium'],
   gemini: ['gemini-2.5-pro', 'gemini-2.5-flash'],
   codex: [] as string[],
 } as const;
 const CLI_MODEL_HINT = {
   claude: '예: sonnet (빠름), opus (꼼꼼함)',
+  agy: '예: gemini-3.8-flash-medium (빠름) · 목록: 터미널에서 agy models',
   gemini: '예: gemini-2.5-flash',
   codex: '터미널에서 codex 실행 후 /model 로 이름 확인',
 } as const;
 const SUM_CARDS: EngineCard<SumId>[] = [
   { id: 'cloud', name: '클라우드 API (Claude)', where: '회사 서버', desc: 'Claude API를 내 API 키로 직접 호출합니다.', tags: [['API 키 필요'], ['쓴 만큼 과금']], ready: true },
   { id: 'claude', name: 'Claude Code CLI', where: '내 PC에서 실행 → Anthropic', desc: '설치된 claude 명령으로 요약합니다. 내 구독을 씁니다.', tags: [['API 키 불필요', 'good'], ['Host 필요']], ready: false },
+  { id: 'agy', name: 'Antigravity CLI (agy)', where: '내 PC에서 실행 → Google', desc: '설치된 agy 명령으로 요약합니다. 구글 계정·AI 구독을 씁니다.', tags: [['API 키 불필요', 'good'], ['Host 필요']], ready: false },
   { id: 'gemini', name: 'Gemini CLI', where: '내 PC에서 실행 → Google', desc: '설치된 gemini 명령으로 요약합니다.', tags: [['API 키 불필요', 'good'], ['Host 필요']], ready: false },
   { id: 'codex', name: 'Codex CLI', where: '내 PC에서 실행 → OpenAI', desc: '설치된 codex 명령으로 요약합니다.', tags: [['API 키 불필요', 'good'], ['Host 필요']], ready: false },
 ];
@@ -77,8 +81,13 @@ type HostState = { status: 'checking' } | { status: 'ok'; hello: HostHello } | {
 /** Host 연결 상태와 설치 안내 */
 function HostCard({ host, onRecheck }: { host: HostState; onRecheck: (reconnect: boolean) => void }) {
   const [detecting, setDetecting] = useState(false);
-  const cmd = `powershell -ExecutionPolicy Bypass -File host\\install.ps1 -ExtensionId ${chrome.runtime.id} -Gpu`;
+  const cmd = `powershell -ExecutionPolicy Bypass -File host\\install.ps1 -ExtensionId ${chrome.runtime.id}`;
   const hello = host.status === 'ok' ? host.hello : null;
+  const [got, setGot] = useState(false);
+  const getInstaller = async () => {
+    await downloadBat(hostInstallerBat(chrome.runtime.id), 'Clipnote-Host-설치.bat');
+    setGot(true);
+  };
   return (
     <section className="hostcard">
       <div className="hc-head">
@@ -112,14 +121,36 @@ function HostCard({ host, onRecheck }: { host: HostState; onRecheck: (reconnect:
         <div className="hc-body small">
           <div className="muted">{host.error}</div>
           <div>
-            Host는 크롬 밖에서 그래픽카드 받아쓰기와 CLI 요약(Claude Code 등)을 대신 실행하는 작은 프로그램입니다.
-            프로젝트 폴더에서 아래 명령을 실행하면 설치됩니다 (Python 3.10 이상 필요).
+            Host는 <b>선택 사항</b>입니다. 없어도 녹화와 브라우저 받아쓰기는 됩니다. 설치하면 그래픽카드로 더 빠른 받아쓰기와
+            Claude Code·Gemini·Codex CLI 요약(API 키 없이)을 쓸 수 있습니다. (Windows 전용)
           </div>
-          <pre className="mono">{cmd}</pre>
-          <div>
+          <ol className="steps-guide">
+            <li>
+              <button className="btn primary sm" onClick={getInstaller}>⬇ Host 설치 파일 받기</button>{' '}
+              {got && <span className="ok-text">받았습니다 (다운로드 폴더)</span>}
+            </li>
+            <li>
+              다운로드 폴더의 <b>Clipnote-Host-설치.bat</b>을 더블클릭합니다. 크롬이나 Windows가 경고하면 '유지' / '추가 정보 → 실행'을 누르세요.
+            </li>
+            <li>설치가 끝나면(몇 분) 위의 <b>다시 연결</b>을 누릅니다.</li>
+          </ol>
+          <div className="muted">
+            Python이 없어도 자동으로 준비하고, NVIDIA 그래픽카드가 있으면 가속도 자동으로 켭니다. 관리자 권한은 필요 없습니다. 설치 내용은{' '}
+            <a href="https://github.com/chaerui7967/clipnote/blob/master/host/install.ps1" target="_blank" rel="noreferrer">여기서</a> 볼 수 있습니다.
+          </div>
+          <details>
+            <summary className="muted">개발자: 저장소에서 직접 설치</summary>
+            <pre className="mono">{cmd}</pre>
             <button className="btn sm" onClick={() => navigator.clipboard.writeText(cmd)}>명령 복사</button>
-            <span className="muted"> 그래픽카드가 없으면 끝의 -Gpu 를 빼세요. 설치 후 '다시 연결'을 누르세요.</span>
-          </div>
+          </details>
+        </div>
+      )}
+      {hello && (
+        <div className="hc-body small muted">
+          <span>
+            업데이트: <button className="btn link" onClick={getInstaller}>설치 파일 다시 받기</button> · 제거:{' '}
+            <button className="btn link" onClick={() => downloadBat(hostUninstallerBat(), 'Clipnote-Host-제거.bat')}>제거 파일 받기</button>
+          </span>
         </div>
       )}
       {hello && !hello.whisper.available && <div className="hc-body small warn">{hello.whisper.error}</div>}

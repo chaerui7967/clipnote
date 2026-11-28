@@ -10,7 +10,8 @@
     "zip": "wxt zip",
     "compile": "tsc --noEmit",
     "test": "vitest run",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "release": "wxt zip && node scripts/release.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

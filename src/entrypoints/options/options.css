@@ -41,3 +41,6 @@ h2 { font-size: 15px; margin: 0 0 2px; }
 .radio > span { display: grid; gap: 4px; flex: 1; min-width: 0; }
 .radio .row-inline input[type="text"] { max-width: 320px; }
 .detail .radio + .radio { border-top: 1px solid var(--border); padding-top: 12px; }
+
+.steps-guide { margin: 4px 0; padding-left: 20px; display: grid; gap: 6px; }
+.ok-text { color: var(--ok); }

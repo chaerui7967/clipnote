@@ -35,9 +35,9 @@ export interface Settings {
     effort: Effort;
     template: SummaryTemplate;
     customPrompt: string;
-    cli: 'claude' | 'gemini' | 'codex';
+    cli: 'claude' | 'agy' | 'gemini' | 'codex';
     /** CLI별 모델. 빈 문자열이면 CLI 기본값 */
-    cliModels: Record<'claude' | 'gemini' | 'codex', string>;
+    cliModels: Record<'claude' | 'agy' | 'gemini' | 'codex', string>;
     cliTimeoutSec: number;
   };
   video: {
@@ -66,7 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
     template: 'lecture',
     customPrompt: '',
     cli: 'claude',
-    cliModels: { claude: '', gemini: '', codex: '' },
+    cliModels: { claude: '', agy: '', gemini: '', codex: '' },
     cliTimeoutSec: 300,
   },
   video: { maxHeight: 0, bitsPerSecond: 6_000_000 },

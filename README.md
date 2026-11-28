@@ -43,7 +43,7 @@ npm test          # 단위 테스트
 | 받아쓰기: 브라우저 로컬 Whisper (무료, 기본값) | 완료 |
 | 받아쓰기: 로컬 Host Whisper (무료, 그래픽카드) | 완료 |
 | 받아쓰기: 클라우드 STT (OpenAI, 유료) | 완료 |
-| 요약: Claude Code / Gemini / Codex CLI (Host, API 키 불필요) | 완료 (Claude Code 확인, Gemini·Codex는 미확인) |
+| 요약: Claude Code / Antigravity(agy) / Gemini / Codex CLI (Host, API 키 불필요) | 완료 (Claude Code·agy 확인, Gemini·Codex는 로그인 전이라 미확인) |
 | 요약: Claude API (유료) | 완료 |
 | 라이브러리 · 검색 · 내보내기 · 요약 다시 만들기 | 완료 |
 | MP4 내보내기 | 준비 중 (P2) |
@@ -52,12 +52,20 @@ npm test          # 단위 테스트
 
 크롬 밖에서 그래픽카드 받아쓰기(faster-whisper)와 CLI 요약을 대신 실행하는 작은 Python 프로그램입니다.
 
+일반 사용자: 확장 설정의 Host 칸에서 **Host 설치 파일 받기** → 받은 `Clipnote-Host-설치.bat` 더블클릭 (Python 없어도 됨, NVIDIA 그래픽카드 자동 감지).
+
 ```powershell
-# 프로젝트 폴더에서 (확장 ID는 확장 설정 화면 맨 위 Host 칸에 나옵니다)
-powershell -ExecutionPolicy Bypass -File host\install.ps1 -ExtensionId <확장 ID> -Gpu
+# 개발자: 프로젝트 폴더에서 직접 (확장 ID는 확장 설정 화면 맨 위 Host 칸에 나옵니다)
+powershell -ExecutionPolicy Bypass -File host\install.ps1 -ExtensionId <확장 ID>
 # 제거
 powershell -ExecutionPolicy Bypass -File host\uninstall.ps1
 ```
 
 - 설치 위치: `%LOCALAPPDATA%\Clipnote\host` (가상환경, 모델, 로그 `host.log`)
 - 시험: `python host/test_host.py` (연결·CLI 감지), `--claude` (실제 요약 1회)
+
+## 웹 스토어 배포
+
+- 업로드 zip: `npm run release` → `dist/clipnote-<버전>-chrome.zip`
+- 등록 문구·권한 근거: [STORE_LISTING.md](STORE_LISTING.md), 개인정보처리방침: [PRIVACY.md](PRIVACY.md)
+- 스크린샷·타일: `dist/store/` (아이콘 다시 만들기: `python scripts/make_icons.py --preview`)

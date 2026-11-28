@@ -111,7 +111,7 @@ function noteJsonSchema(): Record<string, unknown> {
   return s;
 }
 
-const CLI_NAMES = { claude: 'Claude Code CLI', gemini: 'Gemini CLI', codex: 'Codex CLI' } as const;
+const CLI_NAMES = { claude: 'Claude Code CLI', agy: 'Antigravity CLI', gemini: 'Gemini CLI', codex: 'Codex CLI' } as const;
 
 /** Clipnote Host가 내 PC의 claude / gemini / codex 명령으로 요약한다 (API 키 없이 내 구독 사용) */
 export class CliSummary implements SummaryProvider {
