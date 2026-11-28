@@ -1,0 +1,32 @@
+{
+  "name": "clipnote",
+  "private": true,
+  "version": "0.1.0",
+  "description": "화면 속 영상 영역을 녹화하고 음성을 받아 적어 요약하는 크롬 확장",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "compile": "tsc --noEmit",
+    "test": "vitest run",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "dexie": "^4.4.7",
+    "fix-webm-duration": "^1.0.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.9",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  }
+}

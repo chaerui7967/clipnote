@@ -1,0 +1,13 @@
+body { width: 320px; background: var(--surface); }
+.popup { padding: 14px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 12px; }
+.start { width: 100%; padding: 10px; display: flex; justify-content: center; align-items: center; gap: 8px; }
+.kbd { font-size: 11px; opacity: .8; font-weight: 500; }
+.live { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.live .btn { margin-left: auto; }
+h4 { margin: 14px 0 6px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.recent { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 6px; border: 0; background: none; border-radius: 6px; }
+.recent:hover { background: var(--surface-2); }
+.recent .meta { min-width: 0; }
+.recent .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.foot { display: flex; justify-content: space-between; margin-top: 12px; font-size: 12px; }

@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipnote 목업</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #eef0f3;
+  --chrome: #dfe3e8;
+  --chrome-2: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f4f5f7;
+  --border: #d5d9df;
+  --text: #1d2228;
+  --muted: #646d78;
+  --accent: #3b5bdb;
+  --accent-soft: #e7ecff;
+  --rec: #e03131;
+  --rec-soft: #ffe3e3;
+  --ok: #2f9e44;
+  --mask: rgba(10, 14, 20, .55);
+  --shadow: 0 10px 30px rgba(20, 30, 50, .18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121418; --chrome: #23262c; --chrome-2: #1b1e23; --surface: #1d2025; --surface-2: #262a31;
+    --border: #353a43; --text: #e6e8eb; --muted: #9aa3ae; --accent: #748ffc; --accent-soft: #252c46;
+    --rec: #ff6b6b; --rec-soft: #3a1f22; --ok: #51cf66; --mask: rgba(0,0,0,.62); --shadow: 0 10px 30px rgba(0,0,0,.5);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121418; --chrome: #23262c; --chrome-2: #1b1e23; --surface: #1d2025; --surface-2: #262a31;
+  --border: #353a43; --text: #e6e8eb; --muted: #9aa3ae; --accent: #748ffc; --accent-soft: #252c46;
+  --rec: #ff6b6b; --rec-soft: #3a1f22; --ok: #51cf66; --mask: rgba(0,0,0,.62); --shadow: 0 10px 30px rgba(0,0,0,.5);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: "Noto Sans KR", system-ui, sans-serif; font-size: 14px; line-height: 1.5;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+.mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+
+/* ---------- 상단 설명 & 단계 ---------- */
+.intro { max-width: 1280px; margin: 0 auto; padding: 24px 16px 8px; }
+.intro h1 { margin: 0 0 4px; font-size: 22px; }
+.intro p { margin: 0; color: var(--muted); }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.step {
+  border: 1px solid var(--border); background: var(--surface); border-radius: 999px;
+  padding: 5px 12px; font-size: 13px; color: var(--muted);
+}
+.step.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.step b { font-weight: 700; margin-right: 4px; }
+.hint {
+  margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft);
+  color: var(--text); font-size: 13px; min-height: 40px;
+}
+
+/* ---------- 브라우저 프레임 ---------- */
+.browser {
+  max-width: 1280px; margin: 12px auto 40px; border-radius: 12px; overflow: hidden;
+  border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow);
+}
+.wrap { padding: 0 16px; }
+.tabbar { background: var(--chrome); padding: 8px 10px 0; display: flex; align-items: end; gap: 8px; }
+.dots { display: flex; gap: 6px; padding: 0 6px 10px; }
+.dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--border); display: block; }
+.tab {
+  background: var(--chrome-2); border-radius: 8px 8px 0 0; padding: 7px 14px; font-size: 12px;
+  display: flex; align-items: center; gap: 8px; max-width: 260px; white-space: nowrap; overflow: hidden;
+}
+.tab .recdot { width: 8px; height: 8px; border-radius: 50%; background: var(--rec); display: none; }
+.is-rec .tab .recdot { display: inline-block; animation: blink 1s infinite; }
+.toolbar {
+  background: var(--chrome-2); display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+  border-bottom: 1px solid var(--border); position: relative;
+}
+.url {
+  flex: 1; background: var(--surface); border-radius: 999px; padding: 6px 14px; font-size: 12px;
+  color: var(--muted); border: 1px solid var(--border); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.ext-btn {
+  position: relative; width: 32px; height: 32px; border-radius: 8px; border: 1px solid transparent;
+  background: transparent; display: grid; place-items: center;
+}
+.ext-btn:hover, .ext-btn.active { background: var(--surface-2); border-color: var(--border); }
+.ext-btn svg { width: 20px; height: 20px; }
+.badge {
+  position: absolute; right: -4px; bottom: -3px; background: var(--rec); color: #fff;
+  font-size: 9px; font-weight: 700; padding: 0 4px; border-radius: 4px; display: none;
+}
+.is-rec .badge { display: block; }
+.pulse { animation: pulse 1.8s ease-out infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(59,91,219,.55);} 100% { box-shadow: 0 0 0 10px rgba(59,91,219,0);} }
+@keyframes blink { 50% { opacity: .25; } }
+
+/* ---------- 본문(페이지 + 사이드 패널) ---------- */
+.content { display: flex; min-height: 600px; position: relative; }
+.page { flex: 1; position: relative; overflow: hidden; background: var(--surface); min-width: 0; }
+.site { padding: 18px 22px; display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; }
+.site-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+.logo { width: 28px; height: 28px; border-radius: 7px; background: linear-gradient(135deg, #f59f00, #e8590c); }
+.site-head strong { font-size: 15px; }
+.site-head nav { margin-left: auto; display: flex; gap: 14px; color: var(--muted); font-size: 12px; }
+.ph { background: var(--surface-2); border-radius: 6px; height: 10px; margin: 8px 0; }
+
+/* 가짜 영상 */
+.player { position: relative; border-radius: 8px; overflow: hidden; background: #0f1724; aspect-ratio: 16 / 9; }
+.slide {
+  position: absolute; inset: 0; padding: 7% 8%; color: #e9eef7;
+  background: radial-gradient(120% 120% at 100% 0%, #24406e 0%, #0f1724 60%);
+}
+.slide .chip { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.12); }
+.slide h3 { margin: 10px 0 12px; font-size: clamp(14px, 2.4vw, 26px); }
+.slide ul { margin: 0; padding-left: 18px; font-size: clamp(11px, 1.5vw, 15px); color: #c7d2e4; }
+.slide li { margin: 4px 0; }
+.curve { position: absolute; right: 7%; bottom: 20%; width: 34%; }
+.ball { animation: roll 6s ease-in-out infinite; }
+@keyframes roll { 0% { transform: translate(0px, 0px);} 50% { transform: translate(70px, 52px);} 100% { transform: translate(0px, 0px);} }
+.face {
+  position: absolute; left: 3%; bottom: 14%; width: 15%; aspect-ratio: 1; border-radius: 8px;
+  background: linear-gradient(160deg, #495b78, #2b364a); border: 2px solid rgba(255,255,255,.2);
+}
+.controls {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 12px; display: flex; align-items: center; gap: 10px;
+  background: linear-gradient(transparent, rgba(0,0,0,.6)); color: #fff; font-size: 11px;
+}
+.bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.25); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 38%; background: #ff922b; animation: prog 40s linear infinite; }
+@keyframes prog { from { width: 38%; } to { width: 70%; } }
+.below h2 { font-size: 16px; margin: 14px 0 4px; }
+.below p { color: var(--muted); margin: 0; font-size: 13px; }
+.aside .card { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 10px; font-size: 12px; }
+.aside .card b { display: block; margin-bottom: 6px; }
+.ad { height: 120px; display: grid; place-items: center; color: var(--muted); background: var(--surface-2); border-style: dashed !important; }
+
+/* ---------- 확장 팝업 ---------- */
+.popup {
+  position: absolute; right: 52px; top: 44px; width: 300px; z-index: 50; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 14px; display: none;
+}
+.popup.open { display: block; }
+.popup .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 12px; }
+.primary {
+  width: 100%; border: 0; border-radius: 8px; background: var(--accent); color: #fff; padding: 10px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.primary:hover { filter: brightness(1.07); }
+.kbd { font-size: 11px; opacity: .8; font-weight: 500; }
+.popup h4 { margin: 14px 0 6px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.recent { display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 6px; }
+.recent:hover { background: var(--surface-2); }
+.thumb { width: 52px; height: 30px; border-radius: 4px; background: linear-gradient(135deg, #24406e, #0f1724); flex: none; }
+.recent small { display: block; color: var(--muted); font-size: 11px; }
+.popup .foot { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; color: var(--accent); }
+
+/* ---------- 선택 오버레이 (content script) ---------- */
+.overlay { position: absolute; inset: 0; z-index: 30; display: none; cursor: crosshair; }
+.overlay.on { display: block; }
+.mask { position: absolute; inset: 0; background: var(--mask); pointer-events: none; }
+.hl {
+  position: absolute; border: 2px solid #4dabf7; border-radius: 4px; pointer-events: none; display: none;
+  box-shadow: 0 0 0 9999px var(--mask);
+}
+.hl.solid { border-color: #fff; }
+.hl .tag {
+  position: absolute; left: -2px; top: -26px; background: #4dabf7; color: #04111f; font-size: 11px; font-weight: 700;
+  padding: 2px 8px; border-radius: 4px; white-space: nowrap;
+}
+.hl .handle { position: absolute; width: 10px; height: 10px; background: #fff; border: 2px solid #4dabf7; border-radius: 2px; display: none; }
+.hl.solid .handle { display: block; }
+.selbar {
+  position: absolute; z-index: 35; display: none; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; box-shadow: var(--shadow); cursor: default;
+  font-size: 12px;
+}
+.selbar.on { display: flex; }
+.selbar .sz { color: var(--muted); }
+.selbar label { display: flex; align-items: center; gap: 5px; }
+.selbar select { font: inherit; font-size: 12px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.ghost { background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font-size: 12px; }
+.recbtn { background: var(--rec); color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 700; font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.recbtn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.guide {
+  position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 36; pointer-events: none;
+  background: rgba(15, 20, 28, .9); color: #fff; padding: 7px 14px; border-radius: 999px; font-size: 12px; white-space: nowrap; display: none;
+}
+.overlay.on ~ .guide.on, .guide.on { display: block; }
+
+/* ---------- 녹화 HUD ---------- */
+.recframe {
+  position: absolute; z-index: 20; border: 3px dashed var(--rec); border-radius: 6px; pointer-events: none; display: none;
+}
+.recframe.on { display: block; }
+.hud {
+  position: absolute; z-index: 25; display: none; align-items: center; gap: 10px;
+  background: rgba(15, 20, 28, .92); color: #fff; padding: 6px 8px 6px 12px; border-radius: 999px; font-size: 12px;
+  box-shadow: var(--shadow);
+}
+.hud.on { display: flex; }
+.hud .dot { width: 9px; height: 9px; border-radius: 50%; background: #ff6b6b; animation: blink 1s infinite; }
+.hud.paused .dot { animation: none; background: #ffd43b; }
+.hud .time { font-size: 13px; min-width: 52px; }
+.meter { display: flex; align-items: end; gap: 2px; height: 14px; }
+.meter i { width: 3px; background: #69db7c; border-radius: 1px; height: 30%; transition: height .12s; }
+.hud button { border: 0; background: rgba(255,255,255,.12); color: #fff; border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+.hud button:hover { background: rgba(255,255,255,.22); }
+.hud .stop { background: var(--rec); }
+.hud .size { color: #adb5bd; }
+
+/* ---------- 사이드 패널 ---------- */
+.side {
+  width: 0; overflow: hidden; border-left: 1px solid var(--border); background: var(--surface);
+  transition: width .25s ease; flex: none; display: flex; flex-direction: column;
+}
+.side.open { width: 360px; }
+.side-inner { width: 360px; display: flex; flex-direction: column; height: 100%; }
+.side-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); font-weight: 700; }
+.side-head .st { margin-left: auto; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--rec-soft); color: var(--rec); }
+.side-head .st.done { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.side-head .st.proc { background: var(--accent-soft); color: var(--accent); }
+.side-body { padding: 14px; overflow-y: auto; flex: 1; max-height: 640px; }
+.meta { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.meta b { color: var(--text); font-weight: 500; }
+.line { display: flex; gap: 10px; padding: 6px 0; animation: fadein .35s ease; }
+.line .ts { color: var(--accent); font-size: 12px; flex: none; padding-top: 1px; border: 0; background: none; padding-left: 0; }
+.line .ts:hover { text-decoration: underline; }
+.line.pending span { color: var(--muted); font-style: italic; }
+@keyframes fadein { from { opacity: 0; transform: translateY(4px);} to { opacity: 1; transform: none; } }
+.engine { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); padding: 8px 14px; border-top: 1px solid var(--border); }
+
+.proc-list { list-style: none; margin: 8px 0; padding: 0; }
+.proc-list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.proc-list .ic { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border); flex: none; display: grid; place-items: center; font-size: 11px; }
+.proc-list li.run .ic { border-color: var(--accent); border-top-color: transparent; animation: spin .8s linear infinite; }
+.proc-list li.ok .ic { border-color: var(--ok); background: var(--ok); color: #fff; }
+.proc-list small { display: block; color: var(--muted); font-size: 11px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 0 -14px 12px; padding: 0 14px; }
+.tabs button { border: 0; background: none; padding: 8px 10px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 700; }
+.pane { display: none; }
+.pane.on { display: block; }
+.note h3 { margin: 0 0 6px; font-size: 15px; }
+.note h4 { margin: 14px 0 6px; font-size: 13px; }
+.note ul { margin: 0; padding-left: 18px; }
+.note li { margin: 3px 0; }
+.chap { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+.chap .ts { color: var(--accent); font-size: 12px; border: 0; background: none; padding: 0; margin-right: 6px; }
+.chap ul { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+.todo { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0; }
+.export { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--border); }
+.export button { border: 1px solid var(--border); background: var(--surface-2); border-radius: 6px; padding: 5px 10px; font-size: 12px; }
+.export button:hover { border-color: var(--accent); }
+.vid { aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; position: relative; background: #0f1724; }
+.vid .slide { padding: 6% 7%; }
+.vid .slide h3 { font-size: 15px; }
+.vid .slide ul { font-size: 11px; }
+.fileinfo { font-size: 12px; color: var(--muted); margin-top: 8px; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; }
+.fileinfo b { color: var(--text); font-weight: 500; }
+.empty { color: var(--muted); font-size: 13px; text-align: center; padding: 40px 10px; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); opacity: 0;
+  background: #1d2228; color: #fff; padding: 9px 16px; border-radius: 8px; font-size: 13px; transition: .2s; z-index: 100; pointer-events: none;
+}
+.toast.on { opacity: 1; transform: translateX(-50%); }
+
+.theme-btn { margin-left: auto; }
+.reset { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+
+/* ---------- 설정 화면 ---------- */
+.settings {
+  position: absolute; inset: 0; z-index: 60; background: var(--mask); display: none;
+  align-items: flex-start; justify-content: center; padding: 20px 16px; overflow-y: auto;
+}
+.settings.on { display: flex; }
+.sheet { width: min(760px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+.sheet-head { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--border); font-weight: 700; }
+.sheet-head .x { margin-left: auto; border: 0; background: none; font-size: 18px; line-height: 1; color: var(--muted); }
+.sheet-body { padding: 14px 18px 4px; }
+.sec h3 { font-size: 14px; margin: 18px 0 2px; }
+.sec .desc { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.opt {
+  text-align: left; border: 1px solid var(--border); background: var(--surface); border-radius: 10px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 3px;
+}
+.opt:hover:not([disabled]) { border-color: var(--accent); }
+.opt.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.opt[disabled] { opacity: .5; cursor: not-allowed; }
+.opt b { font-size: 13px; }
+.opt small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.opt .where { font-size: 11px; color: var(--accent); font-weight: 500; }
+.opt .stat { font-size: 11px; color: var(--ok); }
+.opt .stat.no { color: var(--muted); }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.tags span { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
+.tags span.good { color: var(--ok); }
+.tags span.warn { color: var(--rec); }
+.detail {
+  margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px;
+  display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+}
+.detail label { display: flex; align-items: center; gap: 6px; }
+.detail select, .detail input {
+  font: inherit; font-size: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px;
+}
+.detail input { width: 170px; }
+.detail .note { color: var(--muted); font-size: 11.5px; flex-basis: 100%; }
+.hostcard { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; flex-wrap: wrap; }
+.hostcard .led { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; }
+.hostcard.off .led { background: var(--muted); }
+.hostcard small { color: var(--muted); font-size: 12px; }
+.hostcard .grow { flex: 1; min-width: 200px; }
+.privacy { margin: 16px 0 6px; padding: 10px 12px; border-radius: 8px; border: 1px dashed var(--border); font-size: 12.5px; display: grid; gap: 4px; }
+.privacy .out { color: var(--rec); }
+.privacy .in { color: var(--ok); }
+.sheet-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 18px; border-top: 1px solid var(--border); }
+.sheet-foot .primary { width: auto; padding: 7px 16px; }
+
+@media (max-width: 900px) {
+  .site { grid-template-columns: 1fr; }
+  .aside { display: none; }
+  .content { flex-direction: column; }
+  .side { width: 100% !important; border-left: 0; border-top: 1px solid var(--border); display: none; }
+  .side.open { display: flex; }
+  .side-inner { width: 100%; }
+  .popup { right: 8px; width: min(300px, calc(100% - 16px)); }
+  .site-head nav { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="intro">
+  <h1>Clipnote 동작 목업</h1>
+  <p>웹페이지 속 영상 영역을 골라 녹화하고, 음성을 받아 적어 요약 노트로 정리하는 흐름입니다. 아래 브라우저 화면을 직접 눌러 보세요.</p>
+  <div class="steps" id="steps">
+    <button class="step" data-go="idle"><b>1</b>시작</button>
+    <button class="step" data-go="popup"><b>2</b>팝업</button>
+    <button class="step" data-go="select"><b>3</b>영역 선택</button>
+    <button class="step" data-go="confirm"><b>4</b>선택 확인</button>
+    <button class="step" data-go="rec"><b>5</b>녹화 + 실시간 받아쓰기</button>
+    <button class="step" data-go="proc"><b>6</b>처리 중</button>
+    <button class="step" data-go="done"><b>7</b>결과</button>
+    <button class="reset theme-btn" id="settingsBtn">⚙ 엔진 설정</button>
+    <button class="reset" id="reset">처음부터</button>
+  </div>
+  <div class="hint" id="hint"></div>
+</div>
+
+<div class="wrap">
+<div class="browser" id="browser">
+  <div class="tabbar">
+    <div class="dots"><i></i><i></i><i></i></div>
+    <div class="tab"><span class="recdot"></span>3강. 신경망의 학습 — 코드캠퍼스</div>
+  </div>
+  <div class="toolbar">
+    <span style="color:var(--muted)">←&nbsp;→&nbsp;⟳</span>
+    <div class="url">https://learn.example.com/course/deep-learning/lecture-3</div>
+    <button class="ext-btn pulse" id="extBtn" title="Clipnote">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/>
+        <circle cx="12" cy="12" r="3.2" fill="var(--rec)" stroke="none"/>
+      </svg>
+      <span class="badge">REC</span>
+    </button>
+    <button class="ext-btn" id="sideBtn" title="사이드 패널">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+    </button>
+
+    <div class="popup" id="popup">
+      <div class="brand">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><circle cx="12" cy="12" r="3.2" fill="var(--rec)" stroke="none"/></svg>
+        Clipnote
+      </div>
+      <button class="primary" id="startSelect">영역 선택해서 녹화 <span class="kbd">Alt+Shift+C</span></button>
+      <h4>최근 녹화</h4>
+      <div class="recent"><div class="thumb"></div><div>2강. 퍼셉트론과 활성화 함수<small>어제 · 18:42 · 요약 완료</small></div></div>
+      <div class="recent"><div class="thumb" style="background:linear-gradient(135deg,#2b8a3e,#0b2914)"></div><div>제품 로드맵 웨비나<small>11월 25일 · 52:10 · 요약 완료</small></div></div>
+      <div class="foot"><span>라이브러리 열기</span><span id="popSettings" style="cursor:pointer">⚙ 설정</span></div>
+    </div>
+  </div>
+
+  <div class="content">
+    <div class="page" id="page">
+      <div class="site">
+        <div class="site-head">
+          <div class="logo"></div><strong>코드캠퍼스</strong>
+          <nav><span>강의</span><span>로드맵</span><span>커뮤니티</span><span>내 학습</span></nav>
+        </div>
+        <div>
+          <div class="player" id="player">
+            <div class="slide">
+              <span class="chip">LECTURE 3</span>
+              <h3>경사하강법으로 손실 줄이기</h3>
+              <ul>
+                <li>손실 함수 L(w)의 기울기 방향 반대로 이동</li>
+                <li>학습률 η가 너무 크면 발산, 너무 작으면 느림</li>
+                <li>미니배치 SGD와 모멘텀</li>
+              </ul>
+              <svg class="curve" viewBox="0 0 160 110" aria-hidden="true">
+                <path d="M5 10 Q 80 150 155 10" fill="none" stroke="#74c0fc" stroke-width="3"/>
+                <circle class="ball" cx="30" cy="38" r="7" fill="#ff922b"/>
+              </svg>
+              <div class="face"></div>
+            </div>
+            <div class="controls"><span>❚❚</span><span class="mono">14:22 / 37:50</span><div class="bar"><i></i></div><span>1x</span><span>⛶</span></div>
+          </div>
+          <div class="below">
+            <h2>3강. 신경망의 학습 — 경사하강법</h2>
+            <p>강사 김하늘 · 수강생 12,480명 · 자막 없음</p>
+            <div class="ph" style="width:92%"></div><div class="ph" style="width:76%"></div><div class="ph" style="width:84%"></div>
+          </div>
+        </div>
+        <div class="aside">
+          <div class="card"><b>실시간 질문 (32)</b><div class="ph"></div><div class="ph" style="width:70%"></div><div class="ph"></div><div class="ph" style="width:60%"></div></div>
+          <div class="card"><b>다음 강의</b>4강. 역전파 알고리즘<div class="ph" style="width:80%"></div></div>
+          <div class="card ad">광고 영역</div>
+        </div>
+      </div>
+
+      <!-- 녹화 중 표시 -->
+      <div class="recframe" id="recframe"></div>
+      <div class="hud" id="hud">
+        <span class="dot"></span>
+        <span class="time mono" id="time">00:00</span>
+        <span class="meter" id="meter"><i></i><i></i><i></i><i></i><i></i></span>
+        <span class="size mono" id="fsize">0.0 MB</span>
+        <button id="pauseBtn">일시정지</button>
+        <button class="stop" id="stopBtn">■ 정지</button>
+      </div>
+
+      <!-- 선택 오버레이 -->
+      <div class="overlay" id="overlay">
+        <div class="mask" id="mask"></div>
+        <div class="hl" id="hl"><span class="tag" id="hltag">영상 요소 · video</span>
+          <span class="handle" style="left:-6px;top:-6px"></span><span class="handle" style="right:-6px;top:-6px"></span>
+          <span class="handle" style="left:-6px;bottom:-6px"></span><span class="handle" style="right:-6px;bottom:-6px"></span>
+        </div>
+      </div>
+      <div class="guide" id="guide">영상에 마우스를 올려 클릭하거나, 드래그해서 영역을 지정하세요 · ESC 취소</div>
+      <div class="selbar" id="selbar">
+        <span class="sz mono" id="selsize">960 × 540</span>
+        <label><input type="checkbox" checked> 탭 오디오</label>
+        <label><input type="checkbox"> 마이크</label>
+        <label>언어 <select><option>자동 감지</option><option selected>한국어</option><option>English</option></select></label>
+        <button class="ghost" id="reselect">다시 선택</button>
+        <button class="recbtn" id="recStart">녹화 시작</button>
+      </div>
+    </div>
+
+    <!-- 사이드 패널 -->
+    <aside class="side" id="side">
+      <div class="side-inner">
+        <div class="side-head">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><circle cx="12" cy="12" r="3.2" fill="var(--rec)" stroke="none"/></svg>
+          Clipnote <span class="st" id="sideState">녹화 중</span>
+        </div>
+        <div class="side-body" id="sideBody"></div>
+        <div id="sideFoot"></div>
+      </div>
+    </aside>
+
+    <!-- 설정 (옵션 페이지) -->
+    <div class="settings" id="settings">
+      <div class="sheet" role="dialog" aria-label="Clipnote 설정">
+        <div class="sheet-head">⚙ Clipnote 설정 · 처리 엔진<button class="x" id="closeSettings" aria-label="닫기">✕</button></div>
+        <div class="sheet-body">
+          <div class="hostcard" id="hostcard"></div>
+
+          <div class="sec">
+            <h3>받아쓰기 (STT)</h3>
+            <p class="desc">녹화한 소리를 글자로 바꾸는 엔진입니다.</p>
+            <div class="opts" id="sttOpts"></div>
+            <div class="detail" id="sttDetail"></div>
+          </div>
+
+          <div class="sec">
+            <h3>요약</h3>
+            <p class="desc">받아 적은 글을 요약 노트로 정리하는 엔진입니다. CLI는 Host가 이 컴퓨터에서 찾은 것만 고를 수 있습니다.</p>
+            <div class="opts" id="sumOpts"></div>
+            <div class="detail" id="sumDetail"></div>
+          </div>
+
+          <div class="privacy" id="privacy"></div>
+        </div>
+        <div class="sheet-foot">
+          <button class="ghost" id="cancelSettings">취소</button>
+          <button class="primary" id="saveSettings">저장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const page = $('page'), overlay = $('overlay'), hl = $('hl'), selbar = $('selbar'), guide = $('guide');
+const player = $('player'), recframe = $('recframe'), hud = $('hud'), side = $('side');
+let state = 'idle', sel = null, mode = 'element';
+let timers = [], tick = null, elapsed = 0, paused = false, lineIdx = 0;
+
+const HINTS = {
+  idle: '툴바의 <b>Clipnote 아이콘</b>(깜빡이는 버튼)을 눌러 시작합니다. 단축키 Alt+Shift+C도 같습니다.',
+  popup: '<b>영역 선택해서 녹화</b>를 누르면 페이지 위에 선택 화면이 나타납니다. 이 순간 확장이 탭 캡처 스트림을 미리 열어 둡니다.',
+  select: '영상 위에 마우스를 올리면 <b>영상 요소가 자동으로 잡힙니다</b>. 클릭해서 선택하거나, 빈 곳을 드래그해서 원하는 사각형을 직접 그려 보세요.',
+  confirm: '선택한 영역 크기와 녹음 옵션을 확인합니다. <b>녹화 시작</b>을 누르면 이 영역만 잘라서 녹화합니다. 광고나 채팅창은 담기지 않습니다.',
+  rec: '빨간 점선(영역 바깥에 그려 녹화에는 안 찍힘)과 HUD가 보입니다. 오른쪽 사이드 패널에 <b>30초 단위 받아쓰기</b>가 계속 붙습니다. 타임스탬프를 눌러 보세요.',
+  proc: '정지하면 영상 파일 보정 → 남은 오디오 받아쓰기 → 요약 생성 순서로 처리합니다.',
+  done: '요약, 전체 스크립트, 영상 탭을 오가며 결과를 확인하고 아래에서 .webm / .srt / .md로 내보냅니다.',
+};
+const ORDER = ['idle','popup','select','confirm','rec','proc','done'];
+
+const SCRIPT = [
+  '자, 지난 시간에 손실 함수가 뭔지 정의했었죠. 오늘은 그 손실을 실제로 어떻게 줄이는지 보겠습니다.',
+  '핵심 아이디어는 간단합니다. 지금 위치에서 기울기를 구하고, 그 반대 방향으로 조금 움직이는 거예요.',
+  '이 "조금"의 크기를 학습률, 에타라고 부릅니다. 이 값을 어떻게 정하느냐가 정말 중요해요.',
+  '학습률이 너무 크면 골짜기를 건너뛰어서 오히려 손실이 커지고, 결국 발산합니다.',
+  '반대로 너무 작으면 안전하긴 한데 학습이 끝도 없이 느려지죠. 그래서 보통 0.01이나 0.001부터 시작합니다.',
+  '그런데 데이터가 백만 개라면 매번 전체 기울기를 구하는 건 너무 비싸요. 그래서 미니배치를 씁니다.',
+  '32개, 64개씩 묶어서 기울기를 추정하는 거죠. 이게 확률적 경사하강법, SGD입니다.',
+  '여기에 모멘텀을 더하면, 이전에 움직이던 방향을 조금 기억해서 진동이 줄어듭니다.',
+  '다음 시간에는 이 기울기를 실제로 계산하는 방법, 역전파를 다룹니다. 과제는 학습률 세 가지로 실험해 보는 거예요.',
+];
+
+function fmt(sec) { const m = Math.floor(sec / 60), s = Math.floor(sec % 60); return String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0'); }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 1800); }
+function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+function clearAll() { timers.forEach(clearTimeout); timers = []; clearInterval(tick); tick = null; }
+
+function relRect(el) {
+  const a = el.getBoundingClientRect(), b = page.getBoundingClientRect();
+  return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height };
+}
+function place(el, r, pad = 0) {
+  el.style.left = (r.x - pad) + 'px'; el.style.top = (r.y - pad) + 'px';
+  el.style.width = (r.w + pad * 2) + 'px'; el.style.height = (r.h + pad * 2) + 'px';
+}
+function showHl(r, solid, label) {
+  hl.style.display = 'block'; place(hl, r); hl.classList.toggle('solid', !!solid);
+  $('hltag').textContent = label; $('mask').style.display = 'none';
+}
+function hideHl() { hl.style.display = 'none'; $('mask').style.display = 'block'; }
+function placeBelow(el, r) {
+  const pr = page.getBoundingClientRect();
+  el.style.left = Math.max(8, Math.min(r.x, pr.width - el.offsetWidth - 8)) + 'px';
+  let y = r.y + r.h + 12;
+  if (y + el.offsetHeight > page.clientHeight - 8) y = Math.max(8, r.y - el.offsetHeight - 12);
+  el.style.top = y + 'px';
+}
+
+function setState(s) {
+  clearAll();
+  state = s;
+  const browser = $('browser');
+  browser.classList.toggle('is-rec', s === 'rec');
+  document.querySelectorAll('.step').forEach(b => b.classList.toggle('on', b.dataset.go === s));
+  $('hint').innerHTML = HINTS[s];
+  $('popup').classList.toggle('open', s === 'popup');
+  $('extBtn').classList.toggle('pulse', s === 'idle');
+  $('extBtn').classList.toggle('active', s === 'popup');
+  overlay.classList.toggle('on', s === 'select' || s === 'confirm');
+  guide.classList.toggle('on', s === 'select');
+  selbar.classList.toggle('on', s === 'confirm');
+  recframe.classList.toggle('on', s === 'rec');
+  hud.classList.toggle('on', s === 'rec');
+  overlay.style.cursor = s === 'confirm' ? 'default' : 'crosshair';
+
+  if (s === 'select') { hideHl(); sel = null; }
+  if ((s === 'confirm' || s === 'rec') && !sel) { sel = relRect(player); mode = 'element'; }
+  if (s === 'confirm') {
+    showHl(sel, true, mode === 'element' ? '선택됨 · 영상 요소 (스크롤 따라감)' : '선택됨 · 사용자 영역');
+    $('selsize').textContent = Math.round(sel.w * 2) + ' × ' + Math.round(sel.h * 2) + ' px';
+    requestAnimationFrame(() => placeBelow(selbar, sel));
+  }
+  if (s === 'rec') startRec();
+  if (s === 'proc') startProc();
+  if (s === 'done') showDone();
+  if (s === 'idle' || s === 'popup' || s === 'select' || s === 'confirm') { side.classList.remove('open'); }
+}
+
+/* ---------- 영역 선택 ---------- */
+let drag = null;
+function inside(r, x, y) { return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
+function pt(e) { const b = page.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
+
+overlay.addEventListener('mousemove', (e) => {
+  if (state !== 'select') return;
+  const p = pt(e);
+  if (drag) {
+    const r = { x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y) };
+    if (r.w > 6 || r.h > 6) { drag.moved = true; showHl(r, false, Math.round(r.w * 2) + ' × ' + Math.round(r.h * 2)); drag.r = r; }
+    return;
+  }
+  const pr = relRect(player);
+  if (inside(pr, p.x, p.y)) showHl(pr, false, '영상 요소 · <video> 클릭해서 선택');
+  else hideHl();
+});
+overlay.addEventListener('mousedown', (e) => { if (state === 'select') { const p = pt(e); drag = { x: p.x, y: p.y, moved: false }; } });
+window.addEventListener('mouseup', (e) => {
+  if (state !== 'select' || !drag) return;
+  const d = drag; drag = null;
+  if (d.moved && d.r && d.r.w > 40 && d.r.h > 30) { sel = d.r; mode = 'rect'; setState('confirm'); return; }
+  const p = pt(e), pr = relRect(player);
+  if (inside(pr, p.x, p.y)) { sel = pr; mode = 'element'; setState('confirm'); }
+  else { hideHl(); toast('영역이 너무 작아요. 영상을 클릭하거나 더 크게 드래그하세요.'); }
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && (state === 'select' || state === 'confirm')) { setState('idle'); toast('선택을 취소했어요. 캡처 스트림도 닫았습니다.'); }
+  if (e.key === 'Enter' && state === 'confirm') setState('rec');
+});
+
+/* ---------- 녹화 ---------- */
+function sideHeader(text, cls) { const st = $('sideState'); st.textContent = text; st.className = 'st ' + (cls || ''); }
+function startRec() {
+  if (!sel) sel = relRect(player);
+  place(recframe, sel, 4);
+  side.classList.add('open');
+  const follow = () => {
+    if (state !== 'rec') return;
+    if (mode === 'element') sel = relRect(player); // 요소 모드: 레이아웃이 바뀌면 영역이 따라감
+    place(recframe, sel, 4); placeBelow(hud, { x: sel.x, y: sel.y, w: sel.w, h: sel.h + 2 });
+  };
+  requestAnimationFrame(follow); later(follow, 320);
+  sideHeader('● 녹화 중');
+  $('sideBody').innerHTML =
+    '<div class="meta"><b>3강. 신경망의 학습</b><br>learn.example.com · ' + (mode === 'element' ? '영상 요소' : '사용자 영역') + ' ' + $('selsize').textContent + '</div>' +
+    '<div id="lines"></div>';
+  $('sideFoot').innerHTML = '<div class="engine">STT: ' + sttLabel() + ' · 한국어 · 30초 단위 처리</div>';
+  elapsed = 0; paused = false; lineIdx = 0;
+  $('pauseBtn').textContent = '일시정지'; hud.classList.remove('paused');
+  addPending();
+  tick = setInterval(() => {
+    if (paused) return;
+    elapsed += 0.25;
+    $('time').textContent = fmt(elapsed);
+    $('fsize').textContent = (elapsed * 0.72).toFixed(1) + ' MB';
+    document.querySelectorAll('#meter i').forEach(i => i.style.height = (20 + Math.random() * 80) + '%');
+    if (Math.abs(elapsed % 2.5) < 0.01 && lineIdx < SCRIPT.length) addLine();
+  }, 250);
+}
+function addPending() {
+  const box = $('lines'); if (!box) return;
+  const old = box.querySelector('.pending'); if (old) old.remove();
+  if (lineIdx >= SCRIPT.length) return;
+  const d = document.createElement('div'); d.className = 'line pending';
+  d.innerHTML = '<span class="ts mono">…</span><span>받아 적는 중</span>'; box.appendChild(d);
+}
+function addLine() {
+  const box = $('lines'); if (!box) return;
+  const sec = 14 * 60 + 22 + lineIdx * 9;
+  const d = document.createElement('div'); d.className = 'line';
+  d.innerHTML = '<button class="ts mono" data-t="' + sec + '">' + fmt(lineIdx * 9) + '</button><span>' + SCRIPT[lineIdx] + '</span>';
+  const pend = box.querySelector('.pending'); box.insertBefore(d, pend);
+  lineIdx++; addPending();
+  $('sideBody').scrollTop = $('sideBody').scrollHeight;
+}
+$('pauseBtn').onclick = () => {
+  paused = !paused; hud.classList.toggle('paused', paused);
+  $('pauseBtn').textContent = paused ? '재개' : '일시정지';
+  sideHeader(paused ? '❚❚ 일시정지' : '● 녹화 중');
+};
+$('stopBtn').onclick = () => setState('proc');
+
+/* ---------- 처리 ---------- */
+function startProc() {
+  side.classList.add('open');
+  sideHeader('처리 중', 'proc');
+  $('sideFoot').innerHTML = '';
+  const steps = [
+    ['영상 파일 정리', 'WebM 길이·탐색 정보 보정 · 54.2 MB'],
+    ['받아쓰기 마무리', '남은 오디오 2개 청크 처리'],
+    ['요약 노트 만들기', '강의 노트 템플릿 · ' + sumLabel()],
+  ];
+  $('sideBody').innerHTML = '<div class="meta"><b>3강. 신경망의 학습</b> · 녹화 ' + fmt(Math.max(elapsed, 75)) + '</div><ul class="proc-list" id="plist">' +
+    steps.map(s => '<li><span class="ic"></span><div>' + s[0] + '<small>' + s[1] + '</small></div></li>').join('') + '</ul>';
+  const lis = document.querySelectorAll('#plist li');
+  lis.forEach((li, i) => {
+    later(() => li.classList.add('run'), i * 1100);
+    later(() => { li.classList.remove('run'); li.classList.add('ok'); li.querySelector('.ic').textContent = '✓'; }, i * 1100 + 1000);
+  });
+  later(() => setState('done'), 3500);
+}
+
+/* ---------- 결과 ---------- */
+function showDone() {
+  side.classList.add('open');
+  sideHeader('✓ 완료', 'done');
+  const dur = fmt(Math.max(elapsed, 75));
+  const lines = SCRIPT.map((t, i) => '<div class="line"><button class="ts mono" data-t="' + i * 9 + '">' + fmt(i * 9) + '</button><span>' + t + '</span></div>').join('');
+  $('sideBody').innerHTML = `
+    <div class="meta"><b>3강. 신경망의 학습 — 경사하강법</b><br>learn.example.com · ${dur} · 2026-11-28<br>받아쓰기: ${sttLabel()} · 요약: ${sumLabel()}</div>
+    <div class="tabs">
+      <button class="on" data-pane="p1">요약</button><button data-pane="p2">전체 스크립트</button><button data-pane="p3">영상</button>
+    </div>
+    <div class="pane on note" id="p1">
+      <h3>한눈에 보기</h3>
+      <ul>
+        <li>경사하강법은 손실의 기울기 반대 방향으로 조금씩 이동해 손실을 줄이는 방법이다.</li>
+        <li>학습률이 크면 발산, 작으면 느리다. 보통 0.01 ~ 0.001에서 시작한다.</li>
+        <li>데이터가 많으면 미니배치 SGD로 기울기를 추정하고, 모멘텀으로 진동을 줄인다.</li>
+      </ul>
+      <h4>챕터</h4>
+      <div class="chap"><button class="ts mono" data-t="0">00:00</button><b>경사하강법의 핵심 아이디어</b><ul><li>현재 위치의 기울기 → 반대 방향 이동</li></ul></div>
+      <div class="chap"><button class="ts mono" data-t="18">00:18</button><b>학습률 정하기</b><ul><li>크면 발산, 작으면 느림</li><li>시작값 0.01, 0.001</li></ul></div>
+      <div class="chap"><button class="ts mono" data-t="45">00:45</button><b>미니배치 SGD와 모멘텀</b><ul><li>32·64개 묶음으로 기울기 추정</li><li>모멘텀: 이전 방향을 기억해 진동 감소</li></ul></div>
+      <h4>핵심 용어</h4>
+      <ul><li><b>학습률(η)</b> — 한 번에 움직이는 거리</li><li><b>SGD</b> — 미니배치로 기울기를 추정하는 경사하강법</li><li><b>모멘텀</b> — 이전 이동 방향을 반영하는 기법</li></ul>
+      <h4>할 일</h4>
+      <label class="todo"><input type="checkbox"> 학습률 세 가지(0.1, 0.01, 0.001)로 실험하는 과제 제출</label>
+      <label class="todo"><input type="checkbox"> 다음 강의 전 역전파 예습</label>
+    </div>
+    <div class="pane" id="p2">${lines}</div>
+    <div class="pane" id="p3">
+      <div class="vid"><div class="slide"><span class="chip">LECTURE 3</span><h3>경사하강법으로 손실 줄이기</h3><ul><li>손실 함수 L(w)의 기울기 방향 반대로 이동</li><li>학습률 η가 너무 크면 발산</li></ul></div>
+        <div class="controls"><span>▶</span><span class="mono">00:00 / ${dur}</span><div class="bar"><i style="animation:none;width:0"></i></div></div></div>
+      <div class="fileinfo">
+        <span>파일</span><b class="mono">lecture-3_2026-11-28.webm</b>
+        <span>해상도</span><b>${$('selsize').textContent.replace(' px','')} · 30fps</b>
+        <span>코덱</span><b>VP9 / Opus</b>
+        <span>크기</span><b>54.2 MB</b>
+        <span>저장 위치</span><b>브라우저 저장소 (OPFS)</b>
+      </div>
+    </div>`;
+  $('sideFoot').innerHTML = '<div class="export"><button data-x="영상 .webm">⬇ 영상 .webm</button><button data-x="자막 .srt">⬇ 자막 .srt</button><button data-x="노트 .md">⬇ 노트 .md</button><button data-x="클립보드">⧉ 요약 복사</button><button data-x="라이브러리">라이브러리</button></div>';
+}
+
+/* ---------- 공통 이벤트 ---------- */
+side.addEventListener('click', (e) => {
+  const tab = e.target.closest('.tabs button');
+  if (tab) {
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b === tab));
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === tab.dataset.pane));
+  }
+  const ts = e.target.closest('.ts[data-t]');
+  if (ts) toast(state === 'rec' ? '원본 영상 ' + fmt(+ts.dataset.t) + ' 위치로 이동합니다' : '녹화 영상 ' + ts.textContent + ' 위치부터 재생합니다');
+  const x = e.target.closest('[data-x]');
+  if (x) toast(x.dataset.x === '클립보드' ? '요약을 마크다운으로 복사했어요' : x.dataset.x === '라이브러리' ? '라이브러리 탭이 열립니다' : x.dataset.x + ' 파일을 저장했어요');
+});
+$('extBtn').onclick = () => {
+  if (state === 'rec') { toast('녹화 중 · 정지는 HUD나 사이드 패널에서'); return; }
+  setState(state === 'popup' ? 'idle' : 'popup');
+};
+$('sideBtn').onclick = () => side.classList.toggle('open');
+$('startSelect').onclick = () => setState('select');
+$('recStart').onclick = () => setState('rec');
+$('reselect').onclick = () => setState('select');
+$('reset').onclick = () => { sel = null; setState('idle'); };
+document.querySelectorAll('.step[data-go]').forEach(b => b.onclick = () => {
+  const target = b.dataset.go;
+  if (ORDER.indexOf(target) >= ORDER.indexOf('confirm') && !sel) { sel = relRect(player); mode = 'element'; $('selsize').textContent = Math.round(sel.w * 2) + ' × ' + Math.round(sel.h * 2) + ' px'; }
+  if (target === 'proc' || target === 'done') elapsed = Math.max(elapsed, 75);
+  setState(target);
+});
+document.addEventListener('click', (e) => {
+  if (state === 'popup' && !e.target.closest('#popup') && !e.target.closest('#extBtn')) setState('idle');
+});
+window.addEventListener('resize', () => {
+  if (state === 'confirm' || state === 'rec') {
+    if (mode === 'element') sel = relRect(player);
+    if (state === 'confirm') { place(hl, sel); placeBelow(selbar, sel); }
+    if (state === 'rec') { place(recframe, sel, 4); placeBelow(hud, sel); }
+  }
+});
+
+/* ---------- 엔진 설정 ---------- */
+const cfg = { stt: 'host', sum: 'claude', host: true };
+let draft = null;
+
+const STT_OPTS = [
+  { id: 'cloud', name: '클라우드 API', where: '회사 서버에서 처리', desc: '소리를 OpenAI·Deepgram 같은 회사 서버로 보내고 받아 적은 결과를 돌려받습니다.',
+    tags: [['API 키 필요'], ['쓴 만큼 과금'], ['빠르고 정확', 'good'], ['소리가 외부로 나감', 'warn']] },
+  { id: 'browser', name: '브라우저 로컬 Whisper', where: '내 PC · 크롬 안', desc: '무료로 공개된 음성 인식 모델 Whisper를 확장 안에서 직접 돌립니다.',
+    tags: [['무료', 'good'], ['설치 없음', 'good'], ['처음에 모델 다운로드'], ['PC 성능 따라 느림']] },
+  { id: 'host', name: '로컬 Host Whisper', where: '내 PC · 크롬 밖', desc: '같은 Whisper를 Clipnote Host가 그래픽카드로 돌립니다. 큰 모델도 빠릅니다.',
+    tags: [['무료', 'good'], ['로컬 중 가장 빠름', 'good'], ['Host 설치 필요']], needsHost: true },
+];
+const SUM_OPTS = [
+  { id: 'cloud', name: '클라우드 API', where: '회사 서버', desc: 'Claude·GPT·Gemini API를 내 API 키로 직접 호출합니다.',
+    tags: [['API 키 필요'], ['쓴 만큼 과금']] },
+  { id: 'claude', name: 'Claude Code CLI', cli: 'claude', company: 'Anthropic', detected: true, where: '내 PC에서 실행 → Anthropic', desc: '설치된 claude 명령으로 요약합니다. 내 구독을 씁니다.',
+    tags: [['API 키 불필요', 'good'], ['Host 필요']] },
+  { id: 'gemini', name: 'Gemini CLI', cli: 'gemini', company: 'Google', detected: true, where: '내 PC에서 실행 → Google', desc: '설치된 gemini 명령으로 요약합니다. 내 계정을 씁니다.',
+    tags: [['API 키 불필요', 'good'], ['Host 필요']] },
+  { id: 'codex', name: 'Codex CLI', cli: 'codex', company: 'OpenAI', detected: false, where: '내 PC에서 실행 → OpenAI', desc: '설치된 codex 명령으로 요약합니다. 내 구독을 씁니다.',
+    tags: [['API 키 불필요', 'good'], ['Host 필요']] },
+];
+
+function sttLabel(c = cfg) { return { cloud: '클라우드 API (OpenAI Whisper)', browser: '브라우저 로컬 Whisper · small', host: '로컬 Host Whisper · large-v3 (GPU)' }[c.stt]; }
+function sumLabel(c = cfg) { return SUM_OPTS.find(o => o.id === c.sum).name; }
+function sumDisabled(o, c) { return !!o.cli && (!c.host || !o.detected); }
+
+function optHtml(o, group, cur, disabled, extra) {
+  return '<button class="opt' + (o.id === cur ? ' on' : '') + '" data-group="' + group + '" data-id="' + o.id + '"' + (disabled ? ' disabled' : '') + '>' +
+    '<b>' + o.name + '</b><span class="where">' + o.where + '</span><small>' + o.desc + '</small>' + (extra || '') +
+    '<span class="tags">' + o.tags.map(t => '<span class="' + (t[1] || '') + '">' + t[0] + '</span>').join('') + '</span></button>';
+}
+
+function renderSettings() {
+  const c = draft;
+  const hc = $('hostcard');
+  hc.classList.toggle('off', !c.host);
+  hc.innerHTML = c.host
+    ? '<span class="led"></span><div class="grow"><b>Clipnote Host 연결됨</b><br><small>v0.1 · GPU: CUDA 사용 가능 · 찾은 CLI: claude, gemini</small></div><button class="ghost" id="rescan">CLI 다시 찾기</button>'
+    : '<span class="led"></span><div class="grow"><b>Clipnote Host를 찾을 수 없음</b><br><small>로컬 Host Whisper와 CLI 요약을 쓰려면 Host를 설치하세요. 나머지 엔진은 그대로 쓸 수 있습니다.</small></div><button class="ghost" id="installHost">Host 설치 안내</button>';
+  hc.innerHTML += '<button class="ghost" id="toggleHost" title="목업 전용">데모: ' + (c.host ? 'Host 없는 상태 보기' : 'Host 설치된 상태 보기') + '</button>';
+
+  $('sttOpts').innerHTML = STT_OPTS.map(o => optHtml(o, 'stt', c.stt, o.needsHost && !c.host,
+    o.needsHost && !c.host ? '<span class="stat no">Host 미설치</span>' : '')).join('');
+  $('sumOpts').innerHTML = SUM_OPTS.map(o => {
+    let stat = '';
+    if (o.cli) stat = !c.host ? '<span class="stat no">Host 미설치</span>'
+      : o.detected ? '<span class="stat">● 설치됨 · %APPDATA%\\npm\\' + o.cli + '.cmd</span>' : '<span class="stat no">이 PC에서 찾을 수 없음</span>';
+    return optHtml(o, 'sum', c.sum, sumDisabled(o, c), stat);
+  }).join('');
+
+  const sttD = {
+    cloud: '<label>공급자 <select><option>OpenAI · whisper-1 (타임스탬프 지원)</option><option>OpenAI · gpt-4o-mini-transcribe</option><option>Deepgram</option><option>Google Speech-to-Text</option></select></label>' +
+      '<label>API 키 <input type="password" placeholder="sk-..." value="sk-demo-key"></label>' +
+      '<span class="note">키는 이 컴퓨터의 크롬 저장소에만 보관합니다. 1시간 녹화 기준 약 $0.2~0.4.</span>',
+    browser: '<label>모델 <select><option>base · 약 80MB (빠름, 한국어 약함)</option><option selected>small · 약 250MB (추천)</option><option>large-v3-turbo · 약 500MB+ (정확, 느림)</option></select></label>' +
+      '<span>WebGPU: <b style="color:var(--ok)">사용 가능</b></span><span>상태: 모델 다운로드됨</span>' +
+      '<span class="note">PC 성능이 부족하면 녹화 중 받아쓰기가 밀리고, 녹화가 끝난 뒤 이어서 처리합니다.</span>',
+    host: '<label>모델 <select><option>small</option><option>medium</option><option selected>large-v3 (추천)</option></select></label>' +
+      '<label>장치 <select><option>자동 (GPU 우선)</option><option>GPU (CUDA)</option><option>CPU</option></select></label>' +
+      '<span class="note">모델은 처음 쓸 때 %LOCALAPPDATA%\\Clipnote\\models 에 내려받습니다.</span>',
+  };
+  $('sttDetail').innerHTML = sttD[c.stt];
+
+  const so = SUM_OPTS.find(o => o.id === c.sum);
+  $('sumDetail').innerHTML = (so.cli
+    ? '<span>실행: <span class="mono">' + so.cli + '</span> (비대화형 · 빈 임시 폴더 · 파일/명령 도구 꺼짐)</span>' +
+      '<label>제한 시간 <select><option>3분</option><option selected>5분</option><option>10분</option></select></label>' +
+      '<button class="ghost" id="testCli">연결 테스트</button>' +
+      '<span class="note">로그인이 풀려 있으면 터미널에서 <span class="mono">' + so.cli + '</span>를 한 번 실행해 로그인하세요.</span>'
+    : '<label>공급자 <select><option>Anthropic · Claude</option><option>OpenAI · GPT</option><option>Google · Gemini</option></select></label>' +
+      '<label>모델 <input value="claude-opus-5-5"></label><label>API 키 <input type="password" placeholder="sk-ant-..."></label>') +
+    '<label>템플릿 <select><option>강의 노트</option><option>회의록</option><option>간단 요약</option><option>직접 입력</option></select></label>';
+
+  const audioOut = c.stt === 'cloud';
+  const textDest = so.cli ? so.company + ' 서버로 전송 (' + so.name + ')' : '선택한 API 회사 서버로 전송';
+  $('privacy').innerHTML =
+    '<div><b>지금 설정에서 밖으로 나가는 것</b></div>' +
+    '<div class="' + (audioOut ? 'out' : 'in') + '">오디오: ' + (audioOut ? '클라우드 STT 회사 서버로 전송' : '내 컴퓨터에서만 처리') + '</div>' +
+    '<div class="out">받아 적은 텍스트: ' + textDest + '</div>' +
+    '<div class="in">녹화 영상: 항상 내 컴퓨터에만 저장</div>';
+}
+
+function openSettings() {
+  if (state === 'popup') setState('idle');
+  draft = { ...cfg };
+  renderSettings();
+  $('settings').classList.add('on');
+  $('hint').innerHTML = '옵션 페이지의 <b>처리 엔진 설정</b>입니다. 엔진 카드를 눌러 바꿔 보고, <b>데모: Host 없는 상태 보기</b>로 Host가 없을 때 어떻게 보이는지 확인할 수 있습니다.';
+}
+function closeSettings() { $('settings').classList.remove('on'); $('hint').innerHTML = HINTS[state]; }
+
+$('settings').addEventListener('click', (e) => {
+  if (e.target.id === 'settings') { closeSettings(); return; }
+  const opt = e.target.closest('.opt[data-group]');
+  if (opt && !opt.disabled) { draft[opt.dataset.group] = opt.dataset.id; renderSettings(); return; }
+  const id = e.target.id;
+  if (id === 'toggleHost') {
+    draft.host = !draft.host;
+    if (!draft.host) {
+      const moved = [];
+      if (draft.stt === 'host') { draft.stt = 'browser'; moved.push('받아쓰기 → 브라우저 로컬 Whisper'); }
+      if (SUM_OPTS.find(o => o.id === draft.sum).cli) { draft.sum = 'cloud'; moved.push('요약 → 클라우드 API'); }
+      if (moved.length) toast('Host가 없어 바꿨어요: ' + moved.join(', '));
+    }
+    renderSettings();
+  }
+  if (id === 'installHost') toast('Clipnote Host 설치 파일 다운로드 페이지가 열립니다');
+  if (id === 'rescan') toast('CLI를 다시 찾았어요: claude, gemini (codex 없음)');
+  if (id === 'testCli') toast(SUM_OPTS.find(o => o.id === draft.sum).cli + ' 응답 확인 · 시작까지 2.8초');
+  if (id === 'closeSettings' || id === 'cancelSettings') closeSettings();
+  if (id === 'saveSettings') {
+    Object.assign(cfg, draft); closeSettings();
+    toast('저장했어요 · 받아쓰기: ' + sttLabel() + ' · 요약: ' + sumLabel());
+    const eng = document.querySelector('#sideFoot .engine');
+    if (eng && state === 'rec') eng.textContent = 'STT: ' + sttLabel() + ' · 한국어 · 30초 단위 처리';
+  }
+});
+$('settingsBtn').onclick = openSettings;
+$('popSettings').onclick = (e) => { e.stopPropagation(); openSettings(); };
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('settings').classList.contains('on')) closeSettings(); }, true);
+
+setState('idle');
+</script>
+</body>
+</html>

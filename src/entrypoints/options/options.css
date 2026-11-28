@@ -1,0 +1,21 @@
+.page { max-width: 820px; margin: 0 auto; padding: 24px 16px 96px; }
+h1 { display: flex; align-items: center; gap: 10px; font-size: 22px; margin: 0 0 8px; }
+section { margin-top: 24px; }
+h2 { font-size: 15px; margin: 0 0 2px; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 10px; }
+.opt { text-align: left; border: 1px solid var(--border); background: var(--surface); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.opt:hover:not(:disabled) { border-color: var(--accent); }
+.opt.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.opt b { font-size: 13px; }
+.opt small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.opt .where { font-size: 11px; color: var(--accent); font-weight: 500; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.tags span { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
+.tags span.good { color: var(--ok); }
+.tags span.warn { color: var(--rec); }
+.detail { margin-top: 10px; padding: 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.detail .wide { grid-column: 1 / -1; }
+.privacy { margin-top: 24px; padding: 12px; border-radius: 8px; border: 1px dashed var(--border); display: grid; gap: 4px; font-size: 13px; }
+.privacy .out { color: var(--rec); }
+.privacy .in { color: var(--ok); }
+.savebar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 12px 16px; background: var(--surface); border-top: 1px solid var(--border); }

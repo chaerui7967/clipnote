@@ -1,0 +1,66 @@
+:root {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #f1f3f5;
+  --border: #d5d9df;
+  --text: #1d2228;
+  --muted: #646d78;
+  --accent: #3b5bdb;
+  --accent-soft: #e7ecff;
+  --rec: #e03131;
+  --rec-soft: #ffe3e3;
+  --ok: #2f9e44;
+  --ok-soft: #e6f6ea;
+  --warn-bg: #fff4e6;
+  --warn-text: #862e00;
+  --warn-border: #ffc078;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121418; --surface: #1d2025; --surface-2: #262a31; --border: #353a43; --text: #e6e8eb; --muted: #9aa3ae;
+    --accent: #748ffc; --accent-soft: #252c46; --rec: #ff6b6b; --rec-soft: #3a1f22; --ok: #51cf66; --ok-soft: #1c3322;
+    --warn-bg: #3a2a14; --warn-text: #ffd8a8; --warn-border: #7a4a10;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: "Noto Sans KR", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.5;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .5; }
+a { color: var(--accent); }
+.mono { font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+
+.btn { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 6px 12px; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.07); }
+.btn.danger { background: var(--rec); border-color: var(--rec); color: #fff; font-weight: 700; }
+.btn.sm { padding: 4px 9px; font-size: 12px; border-radius: 6px; }
+.btn.link { border: 0; background: none; padding: 0; color: var(--accent); }
+
+.field { display: grid; gap: 4px; }
+.field > span { font-size: 12px; color: var(--muted); }
+input[type="text"], input[type="password"], select, textarea {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 13px; width: 100%;
+}
+textarea { min-height: 80px; resize: vertical; }
+
+.badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
+.badge.rec { background: var(--rec-soft); color: var(--rec); }
+.badge.ok { background: var(--ok-soft); color: var(--ok); }
+.badge.proc { background: var(--accent-soft); color: var(--accent); }
+.badge.err { background: var(--rec-soft); color: var(--rec); }
+
+.warn { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
+.error { background: var(--rec-soft); color: var(--rec); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
+.thumb { width: 64px; height: 36px; border-radius: 4px; object-fit: cover; background: linear-gradient(135deg, #24406e, #0f1724); flex: none; }
+.dot-rec { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--rec); animation: blink 1s infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+@keyframes spin { to { transform: rotate(360deg); } }
