@@ -2,6 +2,19 @@ import type { Msg } from './messages';
 
 export const HOST_NAME = 'com.clipnote.host';
 export const HOST_PROTOCOL = 1;
+/** 이 확장이 필요로 하는 최소 Host 버전. Host 코드를 바꾸면 host/clipnote_host.py의 HOST_VERSION과 함께 올린다 */
+export const MIN_HOST_VERSION = '0.2.0';
+
+/** a < b 이면 음수 */
+export function compareVersion(a: string, b: string): number {
+  const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
 
 export interface HostCli {
   id: 'claude' | 'agy' | 'codex';
@@ -24,6 +37,7 @@ export type HostRequest =
   | { type: 'stt.transcribe'; model: string; language?: string; pcm16: string }
   | { type: 'summarize'; cli: string; prompt: string; schema?: unknown; timeoutSec: number; model?: string }
   | { type: 'cancel'; target: string }
+  | { type: 'update'; ref: string }
   | { type: 'models.info' }
   | { type: 'models.setDir'; dir: string }
   | { type: 'models.pickDir'; initial?: string }
@@ -49,13 +63,13 @@ export async function hostCall<T = Record<string, unknown>>(payload: HostRequest
 /** Host는 설치돼 있지만 이 확장 ID가 등록되지 않은 경우 (다른 폴더에서 불러왔거나 스토어 버전) */
 export const HOST_NOT_REGISTERED = 'Host는 이 PC에 설치되어 있지만, 이 확장은 아직 등록되지 않았습니다.';
 
+/** Host가 이 PC에 없을 때만 이 문구를 쓴다. 이때만 설치를 안내한다. */
+export const HOST_NOT_INSTALLED = 'Clipnote Host가 이 PC에 설치되어 있지 않습니다.';
+
 export function friendlyHostError(raw: string): string {
-  if (/not found|Specified native messaging host/i.test(raw)) {
-    return 'Clipnote Host가 설치되어 있지 않습니다. 설정 화면의 안내대로 설치해 주세요.';
-  }
-  if (/Access to the specified native messaging host is forbidden/i.test(raw)) {
-    return HOST_NOT_REGISTERED;
-  }
+  // 순서 중요: "미등록(forbidden)" 문구에도 "specified native messaging host"가 들어 있다
+  if (/forbidden/i.test(raw)) return HOST_NOT_REGISTERED;
+  if (/host not found/i.test(raw)) return HOST_NOT_INSTALLED;
   if (/exited|Native host has exited/i.test(raw)) {
     return `Clipnote Host가 종료되었습니다. 로그(%LOCALAPPDATA%\\Clipnote\\host\\host.log)를 확인해 주세요. [${raw}]`;
   }

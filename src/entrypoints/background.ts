@@ -1,7 +1,7 @@
 import type { ContentMsg, Msg } from '@/core/messages';
 import { broadcast } from '@/core/messages';
 import { markInterrupted } from '@/core/db';
-import { friendlyHostError, HOST_NAME, type HostRequest, type HostResult } from '@/core/host';
+import { compareVersion, friendlyHostError, HOST_NAME, type HostRequest, type HostResult, MIN_HOST_VERSION } from '@/core/host';
 import { loadKeys, loadSettings } from '@/core/settings';
 import type { Session, SessionState } from '@/core/types';
 
@@ -120,12 +120,49 @@ function connectHost(): chrome.runtime.Port {
     }
     hostPending.clear();
     if (hostPort === port) hostPort = null;
+    // 다음 연결 때 다시 버전 확인 (Host를 새로 설치·업데이트했을 수 있음)
+    if (!/업데이트/.test(raw)) hostChecked = null;
   });
   hostPort = port;
   return port;
 }
 
-function hostRequest(payload: HostRequest, timeoutMs: number): Promise<HostResult> {
+/**
+ * Host 자동 업데이트: 연결 후 처음 요청할 때 버전을 확인하고, 이 확장이 필요로 하는 버전보다 낮으면
+ * Host가 GitHub에서 새 파일을 받아 스스로 바꾸게 한다. 사용자는 아무것도 하지 않아도 된다.
+ */
+let hostChecked: Promise<void> | null = null;
+/** 자동 업데이트는 서비스 워커가 살아 있는 동안 한 번만 시도한다 (실패하거나 새 버전이 아직 없을 때 반복 방지) */
+let hostUpdateTried = false;
+
+async function ensureHostFresh(): Promise<void> {
+  const hello = await rawHostRequest({ type: 'hello', protocol: 1 }, 20_000);
+  if (!hello.ok) return; // 연결 오류는 원래 요청에서 그대로 알린다
+  const ver = String(hello.hostVersion ?? '0');
+  if (compareVersion(ver, MIN_HOST_VERSION) >= 0 || hostUpdateTried) return;
+  hostUpdateTried = true;
+  log(`[Host] v${ver} → v${MIN_HOST_VERSION} 이상 필요: 자동 업데이트`);
+  broadcast({ target: 'broadcast', type: 'HOST_EVENT', message: 'Clipnote Host를 새 버전으로 업데이트하는 중…' });
+  const r = await rawHostRequest({ type: 'update', ref: 'master' }, 10 * 60_000);
+  if (!r.ok) {
+    log(`[Host] 자동 업데이트 실패: ${r.error}`);
+    broadcast({ target: 'broadcast', type: 'HOST_EVENT', message: `Host 자동 업데이트 실패: ${r.error}` });
+    return;
+  }
+  // Host가 스스로 종료하므로 잠깐 기다렸다가 새로 연결한다
+  await new Promise((res) => setTimeout(res, 1500));
+  hostPort?.disconnect();
+  hostPort = null;
+  log('[Host] 업데이트 완료, 새 버전으로 다시 연결합니다.');
+}
+
+async function hostRequest(payload: HostRequest, timeoutMs: number): Promise<HostResult> {
+  hostChecked ??= ensureHostFresh().catch(() => {});
+  await hostChecked;
+  return rawHostRequest(payload, timeoutMs);
+}
+
+function rawHostRequest(payload: HostRequest, timeoutMs: number): Promise<HostResult> {
   return new Promise((resolve) => {
     let port: chrome.runtime.Port;
     try {
@@ -323,6 +360,7 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender): Promise<u
     case 'HOST_RECONNECT':
       hostPort?.disconnect();
       hostPort = null;
+      hostChecked = null;
       return { ok: true };
 
     case 'SELECT_CANCEL':

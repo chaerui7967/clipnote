@@ -19,7 +19,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $Repo = "chaerui7967/clipnote"
 $Name = "com.clipnote.host"
-$Files = @("clipnote_host.py", "whisper_engine.py", "cli_runner.py", "requirements.txt")
+$Files = @("clipnote_host.py", "whisper_engine.py", "cli_runner.py", "updater.py", "requirements.txt")
 $Root = Join-Path $env:LOCALAPPDATA "Clipnote\host"
 $App = Join-Path $Root "app"
 $Venv = Join-Path $Root "venv"

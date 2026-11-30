@@ -132,3 +132,32 @@ describe('format', () => {
     expect(md).toContain('**[00:00]** 첫 문장');
   });
 });
+
+import { friendlyHostError, HOST_NOT_INSTALLED, HOST_NOT_REGISTERED } from '../src/core/host';
+
+describe('friendlyHostError: 설치 안내는 Host가 정말 없을 때만', () => {
+  it('Host 없음 → 설치 안내', () => {
+    expect(friendlyHostError('Specified native messaging host not found.')).toBe(HOST_NOT_INSTALLED);
+  });
+  it('설치돼 있지만 이 확장 미등록 → 등록 안내 (설치 안내 아님)', () => {
+    expect(friendlyHostError('Access to the specified native messaging host is forbidden.')).toBe(HOST_NOT_REGISTERED);
+  });
+  it('Host가 잠깐 꺼짐 → 설치 안내 아님', () => {
+    const m = friendlyHostError('Native host has exited.');
+    expect(m).not.toBe(HOST_NOT_INSTALLED);
+    expect(m).not.toBe(HOST_NOT_REGISTERED);
+  });
+});
+
+import { compareVersion } from '../src/core/host';
+
+describe('compareVersion: Host 자동 업데이트 판단', () => {
+  it('낮은 버전이면 음수', () => {
+    expect(compareVersion('0.1.0', '0.2.0')).toBeLessThan(0);
+    expect(compareVersion('0.2.0', '0.10.0')).toBeLessThan(0);
+  });
+  it('같거나 높으면 0 이상', () => {
+    expect(compareVersion('0.2.0', '0.2.0')).toBe(0);
+    expect(compareVersion('1.0', '0.9.9')).toBeGreaterThan(0);
+  });
+});

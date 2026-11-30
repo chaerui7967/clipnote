@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { HOST_NOT_REGISTERED, hostCall, type HostHello, type HostModelsInfo } from '@/core/host';
-import { downloadBat, hostInstallerBat, hostUninstallerBat } from '@/core/host-installer';
+import { compareVersion, HOST_NOT_INSTALLED, HOST_NOT_REGISTERED, hostCall, type HostHello, type HostModelsInfo, MIN_HOST_VERSION } from '@/core/host';
+import { downloadBat, hostInstallCommand, hostInstallerBat, hostUninstallerBat } from '@/core/host-installer';
 import { clearSaveFolder, getSaveFolder, pickSaveFolder } from '@/core/save';
 import { WhisperClient } from '@/core/stt/browser-whisper';
 import {
@@ -127,9 +127,20 @@ function HostCard({ host, onRecheck }: { host: HostState; onRecheck: (reconnect:
             <li>받은 <b>Clipnote-Host-설치.bat</b>을 더블클릭 (Python·라이브러리·모델은 건너뜁니다)</li>
             <li>위의 <b>다시 연결</b>을 누릅니다.</li>
           </ol>
+          <CopyInstallCommand />
         </div>
       )}
-      {host.status === 'none' && host.error !== HOST_NOT_REGISTERED && (
+      {host.status === 'none' && host.error !== HOST_NOT_REGISTERED && host.error !== HOST_NOT_INSTALLED && (
+        <div className="hc-body small">
+          <div>
+            <b>Host는 설치되어 있지만 지금 응답하지 않습니다.</b> 다시 설치할 필요는 없습니다. 위의 <b>다시 연결</b>을 눌러 보세요.
+          </div>
+          <div className="muted">
+            계속 안 되면 로그 파일(%LOCALAPPDATA%\Clipnote\host\host.log)을 확인해 주세요. 오류: {host.error}
+          </div>
+        </div>
+      )}
+      {host.status === 'none' && host.error === HOST_NOT_INSTALLED && (
         <div className="hc-body small">
           <div className="muted">{host.error}</div>
           <div>
@@ -146,6 +157,7 @@ function HostCard({ host, onRecheck }: { host: HostState; onRecheck: (reconnect:
             </li>
             <li>설치가 끝나면(몇 분) 위의 <b>다시 연결</b>을 누릅니다.</li>
           </ol>
+          <CopyInstallCommand />
           <div className="muted">
             Python이 없어도 자동으로 준비하고, NVIDIA 그래픽카드가 있으면 가속도 자동으로 켭니다. 관리자 권한은 필요 없습니다. 설치 내용은{' '}
             <a href="https://github.com/chaerui7967/clipnote/blob/master/host/install.ps1" target="_blank" rel="noreferrer">여기서</a> 볼 수 있습니다.
@@ -157,16 +169,46 @@ function HostCard({ host, onRecheck }: { host: HostState; onRecheck: (reconnect:
           </details>
         </div>
       )}
+      {hello && compareVersion(hello.hostVersion, MIN_HOST_VERSION) < 0 && (
+        <div className="hc-body small warn">
+          Host가 오래된 버전(v{hello.hostVersion})이라 자동 업데이트를 하지 못했습니다. 이번 한 번만{' '}
+          <button className="btn link" onClick={getInstaller}>설치 파일</button>을 다시 실행해 주세요. 다음부터는 자동으로 업데이트됩니다.
+        </div>
+      )}
       {hello && (
         <div className="hc-body small muted">
           <span>
-            업데이트: <button className="btn link" onClick={getInstaller}>설치 파일 다시 받기</button> · 제거:{' '}
+            Host 업데이트는 자동입니다 (확장이 새 Host를 필요로 할 때만). 제거:{' '}
             <button className="btn link" onClick={() => downloadBat(hostUninstallerBat(), 'Clipnote-Host-제거.bat')}>제거 파일 받기</button>
           </span>
         </div>
       )}
       {hello && !hello.whisper.available && <div className="hc-body small warn">{hello.whisper.error}</div>}
     </section>
+  );
+}
+
+/** 파일을 받지 않고 명령 한 줄로 설치 */
+function CopyInstallCommand() {
+  const [copied, setCopied] = useState(false);
+  const cmd = hostInstallCommand(chrome.runtime.id);
+  return (
+    <details>
+      <summary>파일 받기 대신 명령으로 설치 (파일 없이)</summary>
+      <div className="small">
+        아래 명령을 복사해 <b>Windows 터미널</b>이나 <b>PowerShell</b>에 붙여 넣고 Enter를 누르세요. 파일 방식과 똑같이 설치됩니다.
+      </div>
+      <pre className="mono">{cmd}</pre>
+      <button
+        className="btn sm"
+        onClick={async () => {
+          await navigator.clipboard.writeText(cmd);
+          setCopied(true);
+        }}
+      >
+        {copied ? '복사했습니다' : '명령 복사'}
+      </button>
+    </details>
   );
 }
 

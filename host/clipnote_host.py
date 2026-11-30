@@ -24,7 +24,7 @@ from pathlib import Path
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 
-HOST_VERSION = "0.1.0"
+HOST_VERSION = "0.2.0"  # Host 코드를 바꾸면 올리고, 확장의 MIN_HOST_VERSION도 맞춘다
 PROTOCOL = 1
 MAX_OUT = 1024 * 1024  # 크롬 제한: 호스트 → 확장 한 메시지 1MB
 
@@ -182,6 +182,14 @@ def handle(msg: dict) -> dict:
     if t == "models.delete":
         whisper.delete_models(msg.get("folder"))
         return whisper.models_info()
+    if t == "update":
+        import updater
+
+        result = updater.update(Path(__file__).resolve().parent, msg.get("ref") or "master")
+        status("Host를 업데이트했습니다. 다시 연결하면 새 버전으로 시작합니다.")
+        # 응답을 보낸 뒤 스스로 끝낸다. 확장이 다시 연결하면 새 코드로 뜬다.
+        threading.Timer(1.0, lambda: os._exit(0)).start()
+        return result
     if t == "cancel":
         return {"cancelled": cli.cancel(str(msg.get("target")))}
     raise ValueError(f"알 수 없는 요청: {t}")

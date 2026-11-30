@@ -53,3 +53,9 @@ export async function downloadBat(content: string, filename: string): Promise<vo
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 }
+
+/** 파일 없이 설치: PowerShell(Windows 터미널)에 붙여 넣는 한 줄 명령 */
+export function hostInstallCommand(extensionId: string): string {
+  const url = `https://raw.githubusercontent.com/${HOST_REPO}/${HOST_REF}/host/install.ps1`;
+  return `powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm '${url}').TrimStart([char]0xFEFF))) -ExtensionId '${extensionId}' -Ref '${HOST_REF}'"`;
+}
