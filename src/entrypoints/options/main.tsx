@@ -73,6 +73,15 @@ function Cards<T extends string>({ cards, value, onPick }: { cards: EngineCard<T
   );
 }
 
+/** 설정 안내의 해당 부분을 새 탭으로 연다 */
+function HelpLink({ to }: { to: string }) {
+  return (
+    <a className="help-link" href={chrome.runtime.getURL(`/welcome.html#${to}`)} target="_blank" rel="noreferrer" title="이 설정 도움말">
+      ? 도움말
+    </a>
+  );
+}
+
 type HostState = { status: 'checking' } | { status: 'ok'; hello: HostHello } | { status: 'none'; error: string };
 
 /** Host 연결 상태와 설치 안내 */
@@ -89,7 +98,7 @@ function HostCard({ host, onRecheck }: { host: HostState; onRecheck: (reconnect:
     <section className="hostcard">
       <div className="hc-head">
         <span className={`led ${hello ? 'on' : ''}`} />
-        <b>Clipnote Host</b>
+        <b>Clipnote Host</b> <HelpLink to="setup-host" />
         <span className="muted small">
           {host.status === 'checking' && '확인 중…'}
           {hello &&
@@ -402,7 +411,7 @@ function SaveSection({ save, onChange }: { save: Settings['save']; onChange: (p:
 
   return (
     <section>
-      <h2>저장 위치</h2>
+      <h2>저장 위치 <HelpLink to="setup-save" /></h2>
       <p className="muted small">영상(.webm), 자막(.srt/.vtt), 노트(.md)를 내보낼 때 저장할 곳입니다.</p>
       <div className="detail">
         <label className="radio wide">
@@ -573,11 +582,14 @@ function Options() {
 
   return (
     <div className="page">
-      <h1><Logo size={22} /> Clipnote 설정</h1>
+      <h1>
+        <Logo size={22} /> Clipnote 설정
+        <a className="guide-link" href={chrome.runtime.getURL('/welcome.html')} target="_blank" rel="noreferrer">사용법 보기</a>
+      </h1>
       <HostCard host={host} onRecheck={checkHost} />
 
       <section>
-        <h2>받아쓰기 (STT)</h2>
+        <h2>받아쓰기 (STT) <HelpLink to="setup-stt" /></h2>
         <p className="muted small">녹화한 소리를 글자로 바꾸는 엔진입니다.</p>
         <Cards cards={sttCards} value={s.stt.engine} onPick={(engine) => set('stt', { engine })} />
         {s.stt.engine === 'host' ? (
@@ -612,8 +624,11 @@ function Options() {
       </section>
 
       <section>
-        <h2>요약</h2>
-        <p className="muted small">받아 적은 글을 요약 노트로 정리하는 엔진입니다. CLI는 Clipnote Host가 이 PC에서 찾은 것만 고를 수 있습니다.</p>
+        <h2>요약 <HelpLink to="setup-summary" /></h2>
+        <p className="muted small">
+          받아 적은 글을 요약 노트로 정리하는 엔진입니다. CLI는 Clipnote Host가 이 PC에서 찾은 것만 고를 수 있습니다. CLI가 회색이면{' '}
+          <a href={chrome.runtime.getURL('/welcome.html#setup-cli')} target="_blank" rel="noreferrer">CLI 로그인 방법</a>을 보세요.
+        </p>
         <Cards cards={sumCards} value={sumId} onPick={(id) => set('summary', id === 'cloud' ? { engine: 'cloud' } : { engine: 'cli', cli: id })} />
         <div className="detail">
           {s.summary.engine === 'cli' ? (

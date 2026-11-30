@@ -116,6 +116,7 @@ export function App() {
             <button className="btn sm" onClick={() => setView({ kind: 'live' })}>진행 중</button>
           )}
           <button className="btn sm" onClick={() => setView({ kind: 'library' })}>라이브러리</button>
+          <button className="btn sm" onClick={() => chrome.tabs.create({ url: chrome.runtime.getURL('/welcome.html') })} title="사용법">?</button>
           <button className="btn sm" onClick={() => chrome.runtime.openOptionsPage()} title="설정">⚙</button>
         </nav>
       </header>

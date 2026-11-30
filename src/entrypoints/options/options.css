@@ -44,3 +44,8 @@ h2 { font-size: 15px; margin: 0 0 2px; }
 
 .steps-guide { margin: 4px 0; padding-left: 20px; display: grid; gap: 6px; }
 .ok-text { color: var(--ok); }
+
+.guide-link { margin-left: auto; font-size: 13px; font-weight: 500; }
+
+.help-link { font-size: 12px; font-weight: 500; margin-left: 6px; text-decoration: none; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; color: var(--muted); }
+.help-link:hover { color: var(--accent); border-color: var(--accent); }

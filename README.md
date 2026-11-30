@@ -2,6 +2,7 @@
 
 화면 속 영상 영역을 골라 녹화하고, 음성을 받아 적어 요약 노트로 정리하는 크롬 확장 프로그램입니다.
 
+- **사용법: [GUIDE.md](GUIDE.md)**
 - 기획서: [doc/기획서.md](doc/기획서.md)
 - 설계서: [doc/설계서.md](doc/설계서.md)
 - 동작 목업: [doc/mockup/index.html](doc/mockup/index.html)

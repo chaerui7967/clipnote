@@ -12,6 +12,13 @@ export default defineBackground(() => {
   // 아이콘을 누르면 팝업 없이 바로 시작한다. 팝업은 사이드 패널이 열리면 닫혀서 시작 요청이 사라질 수 있었다.
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {});
 
+  // 처음 설치하면 사용법 페이지를 연다 (업데이트 때는 열지 않음)
+  chrome.runtime.onInstalled.addListener(({ reason }) => {
+    if (reason === chrome.runtime.OnInstalledReason.INSTALL) {
+      void chrome.tabs.create({ url: chrome.runtime.getURL('/welcome.html?installed') });
+    }
+  });
+
   // 확장이 다시 켜졌을 때: 진행 중인 녹화가 없으면 끊긴 기록을 정리한다
   void (async () => {
     const s = await getSession();
