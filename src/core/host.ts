@@ -46,12 +46,15 @@ export async function hostCall<T = Record<string, unknown>>(payload: HostRequest
   return res as unknown as T;
 }
 
+/** Host는 설치돼 있지만 이 확장 ID가 등록되지 않은 경우 (다른 폴더에서 불러왔거나 스토어 버전) */
+export const HOST_NOT_REGISTERED = 'Host는 이 PC에 설치되어 있지만, 이 확장은 아직 등록되지 않았습니다.';
+
 export function friendlyHostError(raw: string): string {
   if (/not found|Specified native messaging host/i.test(raw)) {
     return 'Clipnote Host가 설치되어 있지 않습니다. 설정 화면의 안내대로 설치해 주세요.';
   }
   if (/Access to the specified native messaging host is forbidden/i.test(raw)) {
-    return 'Host 설치 때 넣은 확장 ID가 지금 확장과 다릅니다. 설정 화면에 나온 ID로 다시 설치해 주세요.';
+    return HOST_NOT_REGISTERED;
   }
   if (/exited|Native host has exited/i.test(raw)) {
     return `Clipnote Host가 종료되었습니다. 로그(%LOCALAPPDATA%\\Clipnote\\host\\host.log)를 확인해 주세요. [${raw}]`;

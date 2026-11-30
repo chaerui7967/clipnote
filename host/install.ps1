@@ -10,7 +10,8 @@ param(
   [string]$ExtensionId = "",
   [string]$Ref = "master",
   [switch]$Gpu,
-  [switch]$NoGpu
+  [switch]$NoGpu,
+  [switch]$Repair  # 이미 설치돼 있어도 Python 라이브러리를 다시 설치
 )
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -50,6 +51,17 @@ try {
     }
   }
 
+  # 이미 설치된 PC: Python·라이브러리는 그대로 두고 파일 갱신과 확장 등록만 한다 (몇 초)
+  $installed = $false
+  if ((Test-Path $Py) -and -not $Repair) {
+    & $Py -c "import faster_whisper" 2>$null
+    $installed = ($LASTEXITCODE -eq 0)
+  }
+
+  if ($installed) {
+    Step 2 "Python 환경: 이미 설치됨, 건너뜀 (다시 설치하려면 -Repair)"
+    Step 3 "그래픽카드 라이브러리: 이미 설치됨, 건너뜀"
+  } else {
   # 2) Python 환경 (uv 사용, 없으면 설치)
   Step 2 "Python 환경 준비 (처음엔 몇 분 걸립니다)"
   $uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
@@ -72,6 +84,7 @@ try {
     if ($LASTEXITCODE) { Write-Warning "CUDA 라이브러리 설치 실패. CPU로 동작합니다." }
   } else {
     Step 3 "NVIDIA 그래픽카드 없음: CPU로 받아쓰기 (small 모델 추천)"
+  }
   }
 
   # 4) 실행 파일과 등록 정보

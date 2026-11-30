@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { hostCall, type HostHello, type HostModelsInfo } from '@/core/host';
+import { HOST_NOT_REGISTERED, hostCall, type HostHello, type HostModelsInfo } from '@/core/host';
 import { downloadBat, hostInstallerBat, hostUninstallerBat } from '@/core/host-installer';
 import { clearSaveFolder, getSaveFolder, pickSaveFolder } from '@/core/save';
 import { WhisperClient } from '@/core/stt/browser-whisper';
@@ -114,7 +114,22 @@ function HostCard({ host, onRecheck }: { host: HostState; onRecheck: (reconnect:
         )}
         <button className="btn sm" onClick={() => onRecheck(true)}>다시 연결</button>
       </div>
-      {host.status === 'none' && (
+      {host.status === 'none' && host.error === HOST_NOT_REGISTERED && (
+        <div className="hc-body small">
+          <div>
+            <b>Host는 이미 설치되어 있습니다.</b> 이 확장만 등록하면 됩니다. 다시 설치하는 게 아니라 등록 정보에 이 확장을 추가하는 것이라 몇 초면 끝납니다.
+          </div>
+          <ol className="steps-guide">
+            <li>
+              <button className="btn primary sm" onClick={getInstaller}>⬇ 등록 파일 받기</button>{' '}
+              {got && <span className="ok-text">받았습니다 (다운로드 폴더)</span>}
+            </li>
+            <li>받은 <b>Clipnote-Host-설치.bat</b>을 더블클릭 (Python·라이브러리·모델은 건너뜁니다)</li>
+            <li>위의 <b>다시 연결</b>을 누릅니다.</li>
+          </ol>
+        </div>
+      )}
+      {host.status === 'none' && host.error !== HOST_NOT_REGISTERED && (
         <div className="hc-body small">
           <div className="muted">{host.error}</div>
           <div>
