@@ -6,9 +6,38 @@ import { defineConfig } from 'wxt';
 const DEV = JSON.parse(readFileSync(new URL('./scripts/dev-key.json', import.meta.url), 'utf8')) as { key: string; id: string };
 const forStore = process.env.CLIPNOTE_STORE === '1';
 
+/**
+ * 웹 스토어는 패키지 안에 외부 CDN 코드 주소가 있으면 "원격 호스팅 코드"로 거부한다.
+ * Whisper 라이브러리(transformers.js)에는 실행 파일을 jsdelivr CDN에서 받는 기본값이 들어 있다.
+ * 우리는 확장 안의 파일을 쓰도록 덮어쓰지만, 주소 문자열 자체가 남아 있으면 거부되므로 빌드할 때 지운다.
+ */
+const CDN_RE = /https:\/\/cdn\.jsdelivr\.net\/npm\/onnxruntime-web@\$\{[^}]*\}\/dist\//g;
+function stripRemoteCode() {
+  const strip = (code: string) => (CDN_RE.test(code) ? code.replace(CDN_RE, '/assets/') : null);
+  return {
+    name: 'clipnote-strip-remote-code',
+    transform(code: string, id: string) {
+      if (!id.includes('@huggingface') && !id.includes('onnxruntime')) return null;
+      CDN_RE.lastIndex = 0;
+      const out = strip(code);
+      return out ? { code: out, map: null } : null;
+    },
+    renderChunk(code: string) {
+      CDN_RE.lastIndex = 0;
+      const out = strip(code);
+      return out ? { code: out, map: null } : null;
+    },
+  };
+}
+
 export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-react'],
+  vite: () => ({
+    plugins: [stripRemoteCode()],
+    // Whisper는 웹 워커로 따로 빌드되므로 워커에도 같은 처리를 건다
+    worker: { plugins: () => [stripRemoteCode()] },
+  }),
   manifest: {
     ...(forStore ? {} : { key: DEV.key }),
     name: 'Clipnote - 영상 녹화·받아쓰기·요약',
