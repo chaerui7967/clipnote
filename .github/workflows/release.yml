@@ -1,0 +1,65 @@
+# v* 태그를 push하면 확장을 빌드해 GitHub 릴리스를 만들고 웹 스토어용 zip을 첨부한다.
+#   git tag -a v1.0.2 -m "..." && git push origin v1.0.2
+# 릴리스 설명: release-notes/<태그>.md 가 있으면 그 내용, 없으면 커밋 목록으로 자동 작성.
+# 이미 올린 태그로 다시 만들려면 Actions 탭 → Release → Run workflow 에서 태그 입력.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '릴리스를 만들 태그 (예: v1.0.1)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: 태그와 package.json 버전 확인
+        run: |
+          PKG="v$(node -p "require('./package.json').version")"
+          if [ "$PKG" != "$TAG" ]; then
+            echo "::error::태그($TAG)와 package.json 버전($PKG)이 다릅니다. 버전을 맞춘 뒤 다시 태그하세요."
+            exit 1
+          fi
+
+      - run: npm ci
+
+      - name: 타입 검사·테스트
+        run: |
+          npm run compile
+          npm test
+
+      - name: 웹 스토어용 zip 만들기 (원격 코드 검사 포함)
+        run: npm run release
+
+      - name: 릴리스 만들기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ZIP=$(ls dist/clipnote-*-chrome.zip)
+          NOTES="release-notes/$TAG.md"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # 이미 있으면 zip만 새로 올린다
+            gh release upload "$TAG" "$ZIP" --clobber
+          elif [ -f "$NOTES" ]; then
+            gh release create "$TAG" "$ZIP" --title "Clipnote $TAG" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" "$ZIP" --title "Clipnote $TAG" --generate-notes
+          fi
